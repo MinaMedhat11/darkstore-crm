@@ -208,6 +208,7 @@ input[type="checkbox"]{width:15px;height:15px;accent-color:var(--accent);cursor:
   .stat-label{font-size:10px}
   /* Hide tables on mobile - show cards */
   .table-wrap table{display:none}
+  .table-wrap table.rv-keep{display:table;min-width:560px}
   .order-card{display:block}
   .table-toolbar{padding:10px 12px;gap:8px}
   .table-toolbar .search-input{width:100%!important;min-width:0}
@@ -272,7 +273,7 @@ const { useState, useEffect, useRef, useCallback, useMemo } = React;
 /* ═══════════════════════════════════
    SUPABASE
 ═══════════════════════════════════ */
-const APP_VERSION = '2026.11.25-refresh';
+const APP_VERSION = '2026.11.29-review';
 const SB_URL = 'https://iaazxlitrnvijamyvwvy.supabase.co';
 const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlhYXp4bGl0cm52aWphbXl2d3Z5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg0NDQwNDIsImV4cCI6MjA5NDAyMDA0Mn0.FY7NTmfPsMkBY2KXOV56eBq9HWpoOpIfXtw-YAPrxo4';
 let SESSION_TOKEN = localStorage.getItem('crm_t')||'';
@@ -564,7 +565,7 @@ const useInstall = () => {
   return {canInstall:!standalone&&(!!evt||ios), install};
 };
 /* ═══ مين أونلاين؟ — نبضات من التطبيق + عرض للأدمن ═══ */
-const PAGE_LABELS = {dashboard:'لوحة التحكم',orders:'الأوردرات',shipping:'قسم الشحن',affiliates:'الأفيليتس',commissions:'العمولات',users:'المستخدمون',audit:'سجل النشاطات',followups:'مطلوب متابعة',cancellations:'الإلغاءات'};
+const PAGE_LABELS = {dashboard:'لوحة التحكم',orders:'الأوردرات',shipping:'قسم الشحن',affiliates:'الأفيليتس',commissions:'العمولات',users:'المستخدمون',audit:'سجل النشاطات',review:'المراجعة',followups:'مطلوب متابعة',cancellations:'الإلغاءات'};
 const PRESENCE = {
   online:{icon:'🟢',label:'نشط الآن',color:'var(--green)'},
   idle:{icon:'🟡',label:'فاتح الصفحة (خامل)',color:'var(--yellow)'},
@@ -2908,9 +2909,182 @@ const AuditPage = () => {
    APP SHELL
 ═══════════════════════════════════ */
 const NAV={
-  admin:[{id:'dashboard',icon:'📊',label:'لوحة التحكم'},{id:'orders',icon:'📋',label:'الأوردرات'},{id:'followups',icon:'⏰',label:'مطلوب متابعة'},{id:'shipping',icon:'🚚',label:'قسم الشحن'},{id:'affiliates',icon:'🎯',label:'الأفيليتس'},{id:'commissions',icon:'💰',label:'العمولات'},{id:'users',icon:'👥',label:'المستخدمون'},{id:'cancellations',icon:'🚫',label:'الإلغاءات'},{id:'audit',icon:'📝',label:'سجل النشاطات'}],
+  admin:[{id:'dashboard',icon:'📊',label:'لوحة التحكم'},{id:'orders',icon:'📋',label:'الأوردرات'},{id:'followups',icon:'⏰',label:'مطلوب متابعة'},{id:'review',icon:'🔁',label:'المراجعة'},{id:'shipping',icon:'🚚',label:'قسم الشحن'},{id:'affiliates',icon:'🎯',label:'الأفيليتس'},{id:'commissions',icon:'💰',label:'العمولات'},{id:'users',icon:'👥',label:'المستخدمون'},{id:'cancellations',icon:'🚫',label:'الإلغاءات'},{id:'audit',icon:'📝',label:'سجل النشاطات'}],
   call_center:[{id:'orders',icon:'📋',label:'أوردراتي'},{id:'followups',icon:'⏰',label:'مطلوب متابعة'}],
   shipping:[{id:'shipping',icon:'🚚',label:'قسم الشحن'}],
+};
+
+/* ═══════════════════════════════════
+   المراجعة: مين اتراجع عليه ومين لأ (أدمن)
+   "مرة اتصال" = ضغطات اتصال/واتساب ورا بعض (لو بينهم أكتر من 30 دقيقة تبقى مرة جديدة)
+   المرة الأولى = أول اتصال، والمرة التانية وما بعدها = مراجعة
+═══════════════════════════════════ */
+const REV_OPEN=['new','assigned','pending','no_answer_1','no_answer_2','follow_up'];
+const durTxt = ms => { if(ms==null||isNaN(ms)) return '-'; const m=Math.max(0,Math.round(ms/60000)); if(m<60) return `${m} دقيقة`; const h=m/60; if(h<24) return `${h<10?h.toFixed(1):Math.round(h)} ساعة`; return `${(h/24).toFixed(1)} يوم`; };
+const RoundsChip = ({n}) => { const c=n>=2?'var(--green)':n===1?'var(--orange)':'var(--red)'; return <span className="chip" style={{fontSize:10,color:c,borderColor:c,fontWeight:700}}>{n===0?'متكلمتش':n===1?'مرة واحدة':`${n} مرات`}</span>; };
+const ReviewPage = ({user}) => {
+  const today=localISODate(new Date());
+  const [from,setFrom]=useState(localISODate(new Date(Date.now()-6*86400000)));
+  const [to,setTo]=useState(today);
+  const [rows,setRows]=useState(null);
+  const [err,setErr]=useState('');
+  const [users,setUsers]=useState([]);
+  const [tab,setTab]=useState('pending');
+  const [lateH,setLateH]=useState(4);
+  const [fAgent,setFAgent]=useState('');
+  const [q,setQ]=useState('');
+  const [sel,setSel]=useState([]);
+  const [openId,setOpenId]=useState(null);
+  const [bulk,setBulk]=useState(false);
+  const [pg,setPg]=useState(1);
+  const load=useCallback(async()=>{
+    const a=new Date(from+'T00:00:00'), b=new Date(to+'T00:00:00'); b.setDate(b.getDate()+1);
+    const [r,{data:us}]=await Promise.all([
+      fetchAllRows(()=>sb.rpc('app_review_orders',{p_from:a.toISOString(),p_to:b.toISOString()}),{silent:true,nullOnError:true}),
+      sb.from('users').select(USER_COLS).order('name'),
+    ]);
+    setUsers(us||[]);
+    if(r===null){setErr('تعذر تحميل بيانات المراجعة — لو أول مرة، لازم ملف review-migration.sql يتشغّل في Supabase.');setRows([]);}
+    else {setErr('');setRows(r);}
+  },[from,to]);
+  useEffect(()=>{setRows(null);load();},[load]);
+  useAutoRefresh(load);
+  useEffect(()=>{setPg(1);setSel([]);},[tab,fAgent,q,from,to,lateH]);
+
+  const nowMs=Date.now();
+  const all=useMemo(()=>(rows||[]).map(r=>{
+    const open=REV_OPEN.includes(r.status);
+    const lastMs=new Date(r.last_at||r.created_at).getTime();
+    const det=Array.isArray(r.detail)?r.detail:[];
+    return {...r,det,open,since:nowMs-lastMs,late:open&&(nowMs-lastMs)>lateH*3600000,
+      gap:r.second_at&&r.first_at?new Date(r.second_at)-new Date(r.first_at):null};
+  }),[rows,lateH]);
+  const ccUsers=users.filter(u=>u.role==='call_center'&&u.active!==false);
+
+  // أرقام عامة
+  const k=useMemo(()=>{
+    const open=all.filter(r=>r.open);
+    const gaps=all.filter(r=>r.gap!=null).map(r=>r.gap).sort((a,b)=>a-b);
+    return {total:all.length,open:open.length,never:open.filter(r=>r.rounds===0).length,once:open.filter(r=>r.rounds===1).length,
+      reviewed:all.filter(r=>r.rounds>=2).length,late:open.filter(r=>r.late).length,
+      avg:gaps.length?gaps.reduce((a,b)=>a+b,0)/gaps.length:null, med:gaps.length?gaps[Math.floor(gaps.length/2)]:null};
+  },[all]);
+
+  // أداء كل موظف في المراجعة
+  const agents=useMemo(()=>{
+    const m={};
+    const g=n=>m[n]||(m[n]={name:n,calls:0,reviews:0,delays:[],openOnce:0,openNever:0,late:0});
+    all.forEach(r=>{
+      r.det.forEach((d,i)=>{const a=g(d.by); a.calls++; if(d.n>=2){a.reviews++; const prev=r.det[i-1]; if(prev) a.delays.push(new Date(d.at)-new Date(prev.at));}});
+      if(r.open&&r.agent_name){const a=g(r.agent_name); if(r.rounds===1)a.openOnce++; if(r.rounds===0)a.openNever++; if(r.late)a.late++;}
+    });
+    return Object.values(m).filter(a=>ccUsers.some(u=>u.name===a.name)||a.calls>0)
+      .map(a=>({...a,avg:a.delays.length?a.delays.reduce((x,y)=>x+y,0)/a.delays.length:null})).sort((a,b)=>b.calls-a.calls);
+  },[all,users]);
+
+  const list=useMemo(()=>{
+    let L=all;
+    if(tab==='pending') L=L.filter(r=>r.open&&r.rounds<=1);
+    else if(tab==='late') L=L.filter(r=>r.late);
+    else if(tab==='reviewed') L=L.filter(r=>r.rounds>=2);
+    else if(tab==='open') L=L.filter(r=>r.open);
+    if(fAgent) L=L.filter(r=>r.assigned_to===fAgent);
+    const t=q.trim(); if(t) L=L.filter(r=>(r.order_ref||'').includes(t)||(r.customer_name||'').includes(t)||(r.customer_phone||'').includes(t));
+    return tab==='pending'||tab==='late'?[...L].sort((a,b)=>b.since-a.since):L;
+  },[all,tab,fAgent,q]);
+  const paged=list.slice((pg-1)*DEFAULT_PS,pg*DEFAULT_PS);
+  const allSel=paged.length>0&&paged.every(r=>sel.includes(r.order_id));
+  const toggleAll=()=>setSel(allSel?sel.filter(id=>!paged.some(r=>r.order_id===id)):[...new Set([...sel,...paged.map(r=>r.order_id)])]);
+  const selectAllList=()=>setSel(list.map(r=>r.order_id));
+  const presets=[{l:'النهارده',f:today,t:today},{l:'آخر 3 أيام',f:localISODate(new Date(Date.now()-2*86400000)),t:today},{l:'آخر 7 أيام',f:localISODate(new Date(Date.now()-6*86400000)),t:today},{l:'آخر 30 يوم',f:localISODate(new Date(Date.now()-29*86400000)),t:today}];
+  const tabs=[{k:'pending',l:'⏳ محتاجة مراجعة',n:k.never+k.once},{k:'late',l:`🔥 متأخرة +${lateH} ساعة`,n:k.late},{k:'reviewed',l:'✅ اتراجع عليها',n:k.reviewed},{k:'open',l:'📂 كل المفتوح',n:k.open},{k:'all',l:'الكل',n:k.total}];
+  const cards=[
+    {i:'📂',l:'أوردرات مفتوحة (لسه محتاجة كلام)',v:k.open,c:'blue'},
+    {i:'📵',l:'مفتوحة ومتكلمتش خالص',v:k.never,c:'red'},
+    {i:'☎️',l:'اتكلمت مرة واحدة ومحدش راجع',v:k.once,c:'orange'},
+    {i:'✅',l:'اتراجع عليها (مرتين أو أكتر)',v:k.reviewed,c:'green'},
+    {i:'🔥',l:`مفتوحة وآخر محاولة من +${lateH} ساعة`,v:k.late,c:'yellow'},
+    {i:'⏱️',l:'متوسط الوقت لحد أول مراجعة',v:durTxt(k.avg),c:'purple',sub:k.med!=null?`الوسيط: ${durTxt(k.med)}`:''},
+  ];
+
+  return <div className="page">
+    <div className="page-header"><div><div className="page-title">المراجعة 🔁</div><div className="page-sub">مين اتراجع عليه ومين لأ — بالأوردرات اللي اتعملت في الفترة</div></div></div>
+    <div className="table-wrap" style={{padding:16,marginBottom:16}}>
+      <div style={{display:'flex',gap:6,flexWrap:'wrap',marginBottom:10}}>
+        {presets.map(x=><button key={x.l} className={`btn btn-sm ${from===x.f&&to===x.t?'btn-primary':'btn-ghost'}`} onClick={()=>{setFrom(x.f);setTo(x.t);}}>{x.l}</button>)}
+      </div>
+      <div style={{display:'flex',gap:8,flexWrap:'wrap',alignItems:'center',marginBottom:14}}>
+        <span style={{fontSize:11,color:'var(--text3)'}}>من</span><input type="date" className="input" style={{width:145}} value={from} max={to} onChange={e=>e.target.value&&setFrom(e.target.value)}/>
+        <span style={{fontSize:11,color:'var(--text3)'}}>إلى</span><input type="date" className="input" style={{width:145}} value={to} min={from} max={today} onChange={e=>e.target.value&&setTo(e.target.value)}/>
+        <span style={{fontSize:11,color:'var(--text3)',marginRight:8}}>تعتبر متأخرة بعد</span>
+        <select className="input select" style={{width:110}} value={lateH} onChange={e=>setLateH(+e.target.value)}>{[2,3,4,6,12,24,48].map(h=><option key={h} value={h}>{h} ساعة</option>)}</select>
+      </div>
+      {err&&<div style={{color:'var(--red)',fontSize:12,marginBottom:10}}>⚠️ {err}</div>}
+      {rows===null?<Loading/>:<div className="stats-grid" style={{marginBottom:0}}>
+        {cards.map((x,i)=><div key={i} className={`stat-card ${x.c}`}><div className="stat-icon">{x.i}</div><div className="stat-label">{x.l}</div><div className="stat-value">{x.v}</div>{x.sub&&<div style={{fontSize:10,color:'var(--text3)',marginTop:4}}>{x.sub}</div>}</div>)}
+      </div>}
+    </div>
+
+    {rows!==null&&agents.length>0&&<div className="table-wrap" style={{padding:16,marginBottom:16}}>
+      <div style={{fontWeight:700,fontSize:13,marginBottom:10,color:'var(--text)'}}>👥 الكول سنتر في المراجعة</div>
+      <div style={{overflowX:'auto'}}><table className="rv-keep">
+        <thead><tr><th>الموظف</th><th>مرات الاتصال</th><th>منها مراجعات</th><th>متوسط وقت المراجعة</th><th>مفتوحة عندها مرة واحدة</th><th>مفتوحة متكلمتش</th><th>متأخرة</th></tr></thead>
+        <tbody>{agents.map(a=><tr key={a.name}>
+          <td className="bold">{a.name}</td><td>{a.calls}</td><td style={{color:'var(--green)'}}>{a.reviews}</td><td>{durTxt(a.avg)}</td>
+          <td style={{color:a.openOnce?'var(--orange)':'var(--text3)'}}>{a.openOnce}</td><td style={{color:a.openNever?'var(--red)':'var(--text3)'}}>{a.openNever}</td><td style={{color:a.late?'var(--red)':'var(--text3)'}}>{a.late}</td>
+        </tr>)}</tbody>
+      </table></div>
+      <div style={{fontSize:10,color:'var(--text3)',marginTop:8}}>"مرات الاتصال" = كل مرة الموظف كلّم فيها (ضغطات ورا بعض في نص ساعة = مرة واحدة). "مراجعات" = المرة التانية أو أكتر على نفس الأوردر. "متوسط وقت المراجعة" = الوقت بين المحاولة اللي قبلها والمراجعة.</div>
+    </div>}
+
+    <div style={{display:'flex',gap:6,flexWrap:'wrap',marginBottom:10}}>
+      {tabs.map(t=><button key={t.k} className={`btn btn-sm ${tab===t.k?'btn-primary':'btn-ghost'}`} onClick={()=>setTab(t.k)}>{t.l} ({t.n})</button>)}
+    </div>
+    <div className="filters" style={{display:'flex',gap:8,flexWrap:'wrap',marginBottom:10,alignItems:'center'}}>
+      <input className="input" style={{flex:1,minWidth:170}} placeholder="🔍 رقم الأوردر / الاسم / الموبايل" value={q} onChange={e=>setQ(e.target.value)}/>
+      <select className="input select" style={{minWidth:160}} value={fAgent} onChange={e=>setFAgent(e.target.value)}><option value="">كل الموظفين</option>{ccUsers.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select>
+      {list.length>0&&<button className="btn btn-ghost btn-sm" onClick={selectAllList}>☑️ تحديد الكل ({list.length})</button>}
+      {sel.length>0&&<button className="btn btn-primary btn-sm" onClick={()=>setBulk(true)}>👤 إسناد {sel.length} لموظف تاني</button>}
+      {sel.length>0&&<button className="btn btn-ghost btn-sm" onClick={()=>setSel([])}>✕ إلغاء التحديد</button>}
+    </div>
+
+    <div className="table-wrap">
+      {rows===null?<Loading/>:list.length===0?<div style={{textAlign:'center',color:'var(--text3)',padding:30,fontSize:12}}>{tab==='pending'||tab==='late'?'مفيش أوردرات محتاجة مراجعة هنا 👌':'مفيش أوردرات'}</div>:
+      <>{paged.map(r=><div key={'c'+r.order_id} className="order-card" style={{padding:12,borderBottom:'1px solid var(--border)',background:r.late?'rgba(239,68,68,.06)':undefined}} onClick={()=>setOpenId(openId===r.order_id?null:r.order_id)}>
+        <div style={{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}}>
+          <input type="checkbox" onClick={e=>e.stopPropagation()} checked={sel.includes(r.order_id)} onChange={()=>setSel(s=>s.includes(r.order_id)?s.filter(x=>x!==r.order_id):[...s,r.order_id])}/>
+          <b style={{color:'var(--text)'}}>#{r.order_ref}</b><SBadge status={r.status}/><RoundsChip n={r.rounds}/>{r.late&&<span className="chip" style={{fontSize:9,color:'var(--red)',borderColor:'var(--red)'}}>متأخرة</span>}
+        </div>
+        <div style={{fontSize:12,color:'var(--text2)',marginTop:5}}>{r.customer_name} · <span style={{direction:'ltr'}}>{r.customer_phone}</span></div>
+        <div style={{fontSize:11,color:'var(--text3)',marginTop:3}}>👤 {r.agent_name||'مش متسند'} · آخر محاولة: {r.last_at?`من ${durTxt(r.since)} (${r.last_by})`:'مفيش'}{r.gap!=null?` · المراجعة بعد ${durTxt(r.gap)}`:''}</div>
+        {openId===r.order_id&&r.det.length>0&&<div style={{marginTop:6,display:'flex',flexDirection:'column',gap:3}}>{r.det.map((d,i)=><div key={i} style={{fontSize:11,color:'var(--text2)'}}><b style={{color:d.n>=2?'var(--green)':'var(--text)'}}>{d.n===1?'أول اتصال':`مراجعة ${d.n-1}`}</b> — {d.by} — {fmtDate(d.at)}{i>0&&<span style={{color:'var(--text3)'}}> (بعد {durTxt(new Date(d.at)-new Date(r.det[i-1].at))})</span>}</div>)}</div>}
+      </div>)}
+      <div style={{overflowX:'auto'}}><table>
+        <thead><tr><th style={{width:30}}><input type="checkbox" checked={allSel} onChange={toggleAll}/></th><th>رقم</th><th>العميل</th><th>الحالة</th><th>الموظف</th><th>الاتصال</th><th>المراجعة بعد</th><th>آخر محاولة</th></tr></thead>
+        <tbody>{paged.map(r=><React.Fragment key={r.order_id}>
+          <tr style={{cursor:'pointer',background:r.late?'rgba(239,68,68,.06)':undefined}} onClick={()=>setOpenId(openId===r.order_id?null:r.order_id)}>
+            <td onClick={e=>e.stopPropagation()}><input type="checkbox" checked={sel.includes(r.order_id)} onChange={()=>setSel(s=>s.includes(r.order_id)?s.filter(x=>x!==r.order_id):[...s,r.order_id])}/></td>
+            <td className="bold" style={{fontSize:11}}>{r.order_ref}</td>
+            <td><div style={{fontWeight:600,color:'var(--text)'}}>{r.customer_name}</div><div style={{fontSize:10,color:'var(--text3)',direction:'ltr',textAlign:'right'}}>{r.customer_phone}</div></td>
+            <td><SBadge status={r.status}/></td>
+            <td style={{fontSize:11}}>{r.agent_name||<span style={{color:'var(--text3)'}}>مش متسند</span>}</td>
+            <td><RoundsChip n={r.rounds}/></td>
+            <td style={{fontSize:11}}>{r.gap!=null?durTxt(r.gap):<span style={{color:'var(--text3)'}}>-</span>}</td>
+            <td style={{fontSize:11}}>{r.last_at?<><div>من {durTxt(r.since)}</div><div style={{fontSize:10,color:'var(--text3)'}}>{r.last_by}</div></>:<span style={{color:r.late?'var(--red)':'var(--text3)'}}>متسجلش من {durTxt(r.since)}</span>}{r.late&&<span className="chip" style={{fontSize:9,color:'var(--red)',borderColor:'var(--red)',marginTop:3}}>متأخرة</span>}</td>
+          </tr>
+          {openId===r.order_id&&<tr><td colSpan={8} style={{background:'var(--bg3)'}}>
+            {r.det.length===0?<span style={{fontSize:11,color:'var(--text3)'}}>محدش ضغط اتصال أو واتساب على الأوردر ده لسه.</span>:
+            <div style={{display:'flex',flexDirection:'column',gap:4}}>{r.det.map((d,i)=><div key={i} style={{fontSize:11,color:'var(--text2)'}}>
+              <b style={{color:d.n>=2?'var(--green)':'var(--text)'}}>{d.n===1?'أول اتصال':`مراجعة ${d.n-1}`}</b> — {d.by} — {fmtDate(d.at)}
+              {i>0&&<span style={{color:'var(--text3)'}}> (بعد {durTxt(new Date(d.at)-new Date(r.det[i-1].at))})</span>}
+            </div>)}</div>}
+          </td></tr>}
+        </React.Fragment>)}</tbody>
+      </table></div></>}
+      {list.length>DEFAULT_PS&&<Pager total={list.length} page={pg} setPage={setPg}/>}
+    </div>
+    {bulk&&<BulkAssignModal orderIds={sel} ccUsers={ccUsers} user={user} onClose={()=>{setBulk(false);setSel([]);load();}}/>}
+  </div>;
 };
 
 const Shell = ({user,onLogout}) => {
@@ -2955,8 +3129,8 @@ const Shell = ({user,onLogout}) => {
     })();
   },[page,user,tick]);
 
-  const pages={dashboard:<Dashboard user={user}/>,orders:<OrdersPage user={user}/>,shipping:<ShippingPage user={user}/>,affiliates:<AffsPage user={user}/>,commissions:<CommsPage user={user}/>,users:<UsersPage user={user}/>,audit:<AuditPage/>,followups:<FollowUpsPage user={user}/>,cancellations:<CancellationsPage user={user}/>};
-  const titles={dashboard:'لوحة التحكم',orders:'الأوردرات',shipping:'قسم الشحن',affiliates:'الأفيليتس',commissions:'العمولات',users:'المستخدمون',audit:'سجل النشاطات',followups:'مطلوب متابعة',cancellations:'الإلغاءات'};
+  const pages={dashboard:<Dashboard user={user}/>,orders:<OrdersPage user={user}/>,shipping:<ShippingPage user={user}/>,affiliates:<AffsPage user={user}/>,commissions:<CommsPage user={user}/>,users:<UsersPage user={user}/>,audit:<AuditPage/>,review:<ReviewPage user={user}/>,followups:<FollowUpsPage user={user}/>,cancellations:<CancellationsPage user={user}/>};
+  const titles={dashboard:'لوحة التحكم',orders:'الأوردرات',shipping:'قسم الشحن',affiliates:'الأفيليتس',commissions:'العمولات',users:'المستخدمون',audit:'سجل النشاطات',review:'المراجعة',followups:'مطلوب متابعة',cancellations:'الإلغاءات'};
   const rc={admin:'var(--accent)',call_center:'var(--purple)',shipping:'var(--orange)'};
 
   return <div className="app-layout">
