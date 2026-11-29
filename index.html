@@ -113,6 +113,7 @@ td.bold{color:var(--text);font-weight:600}
 .badge-no_answer_1{background:var(--yellow-bg);color:var(--yellow)}
 .badge-no_answer_2{background:var(--orange-bg);color:var(--orange)}
 .badge-postponed{background:var(--purple-bg);color:var(--purple)}
+.badge-check{background:var(--yellow-bg);color:var(--yellow);border:1px dashed var(--yellow)}
 @keyframes flashRow{0%,65%{outline:2px solid var(--accent);outline-offset:-2px;background:rgba(79,110,247,.14)}100%{outline:2px solid transparent;outline-offset:-2px}}
 .flash-row{animation:flashRow 2.2s ease}
 .box{min-width:0;max-width:100%;background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius-lg);overflow:hidden}
@@ -273,7 +274,7 @@ const { useState, useEffect, useRef, useCallback, useMemo } = React;
 /* ═══════════════════════════════════
    SUPABASE
 ═══════════════════════════════════ */
-const APP_VERSION = '2026.11.29-review';
+const APP_VERSION = '2026.11.29-checks2';
 const SB_URL = 'https://iaazxlitrnvijamyvwvy.supabase.co';
 const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlhYXp4bGl0cm52aWphbXl2d3Z5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg0NDQwNDIsImV4cCI6MjA5NDAyMDA0Mn0.FY7NTmfPsMkBY2KXOV56eBq9HWpoOpIfXtw-YAPrxo4';
 let SESSION_TOKEN = localStorage.getItem('crm_t')||'';
@@ -295,8 +296,8 @@ const fmtShort = d => d ? new Date(d).toLocaleDateString('ar-EG',{month:'short',
 const fmtMoney = n => n!=null ? Number(n).toLocaleString('ar-EG')+' ج' : '-';
 const fmtPrint = () => new Date().toLocaleDateString('ar-EG',{weekday:'long',year:'numeric',month:'long',day:'numeric',hour:'2-digit',minute:'2-digit'});
 
-const SL = {new:'جديد',pending:'معلق',assigned:'مسند',confirmed:'مؤكد',cancelled:'ملغي',follow_up:'متابعة',postponed:'مؤجل',shipped:'خرج للشحن',delivered:'تم التسليم',not_delivered:'لم يتسلم',no_answer_1:'لم يرد 1',no_answer_2:'لم يرد 2'};
-const SC = {new:'badge-new',pending:'badge-pending',assigned:'badge-assigned',confirmed:'badge-confirmed',cancelled:'badge-cancelled',follow_up:'badge-follow_up',postponed:'badge-postponed',shipped:'badge-shipped',delivered:'badge-delivered',not_delivered:'badge-not_delivered',no_answer_1:'badge-no_answer_1',no_answer_2:'badge-no_answer_2'};
+const SL = {new:'جديد',pending:'معلق',assigned:'مسند',confirmed:'مؤكد',cancelled:'ملغي',follow_up:'متابعة',postponed:'مؤجل',shipped:'خرج للشحن',delivered:'تم التسليم',not_delivered:'لم يتسلم',no_answer_1:'لم يرد 1',no_answer_2:'لم يرد 2',check:'تشييك'};
+const SC = {new:'badge-new',pending:'badge-pending',assigned:'badge-assigned',confirmed:'badge-confirmed',cancelled:'badge-cancelled',follow_up:'badge-follow_up',postponed:'badge-postponed',shipped:'badge-shipped',delivered:'badge-delivered',not_delivered:'badge-not_delivered',no_answer_1:'badge-no_answer_1',no_answer_2:'badge-no_answer_2',check:'badge-check'};
 const RL = {admin:'أدمن',call_center:'كول سنتر',shipping:'شحن'};
 const EXCEL_MAP = {'ID':'order_ref','Status':'status','FullName':'customer_name','Phone':'customer_phone','Alt Phone':'customer_alt_phone','City':'city','Address':'customer_address','Total Cost':'total_cost','Product Cost':'product_cost','Shipping Cost':'shipping_cost','Coupon':'coupon','Coupon Discount':'coupon_discount','Product Name':'product_name','Variant':'variant','Quantity':'quantity','SKU':'sku','Item Price':'item_price','Utm Source':'source','Utm Campaign':'utm_campaign','Payment Method':'payment_method','Note':'note','Ref':'referral_code','Order ID':'external_id','External Order ID':'external_id'};
 
@@ -565,7 +566,7 @@ const useInstall = () => {
   return {canInstall:!standalone&&(!!evt||ios), install};
 };
 /* ═══ مين أونلاين؟ — نبضات من التطبيق + عرض للأدمن ═══ */
-const PAGE_LABELS = {dashboard:'لوحة التحكم',orders:'الأوردرات',shipping:'قسم الشحن',affiliates:'الأفيليتس',commissions:'العمولات',users:'المستخدمون',audit:'سجل النشاطات',review:'المراجعة',followups:'مطلوب متابعة',cancellations:'الإلغاءات'};
+const PAGE_LABELS = {dashboard:'لوحة التحكم',orders:'الأوردرات',checks:'التشييكات',shipping:'قسم الشحن',affiliates:'الأفيليتس',commissions:'العمولات',users:'المستخدمون',audit:'سجل النشاطات',review:'المراجعة',followups:'مطلوب متابعة',cancellations:'الإلغاءات'};
 const PRESENCE = {
   online:{icon:'🟢',label:'نشط الآن',color:'var(--green)'},
   idle:{icon:'🟡',label:'فاتح الصفحة (خامل)',color:'var(--yellow)'},
@@ -646,6 +647,19 @@ const waText = name => `مساء الخير يا أ/ ${name}، مع حضرتك �
 /* ═══ مؤجل (متابعة بميعاد) + أسباب الإلغاء + صفحات المتابعة والإلغاءات + أداء الكول سنتر ═══ */
 const CANCEL_REASONS = {wrong_number:'الرقم غلط',changed_mind:'غيّر رأيه',no_order:'الرقم صح وماطلبش حاجة',other:'سبب آخر'};
 const cancelLabel = o => !o||!o.cancel_reason ? 'غير محدد' : o.cancel_reason==='other' ? (o.cancel_note?`سبب آخر: ${o.cancel_note}`:'سبب آخر') : (CANCEL_REASONS[o.cancel_reason]||o.cancel_reason);
+// سبب عدم استلام أوردر التشييك (بيتسأل لما الكول سنتر تأكّد أوردر تشييك)
+const NR_REASONS = {courier_no_contact:'عدم تواصل المندوب',not_available:'عدم التواجد',wrong_size:'خطأ في المقاس',late:'تأخر الأوردر',other:'سبب آخر'};
+const nrLabel = o => !o||!o.nr_reason ? 'غير محدد' : o.nr_reason==='other' ? (o.nr_note?`سبب آخر: ${o.nr_note}`:'سبب آخر') : (NR_REASONS[o.nr_reason]||o.nr_reason);
+const nrBad = (r,n) => !r || (r==='other'&&(n||'').trim().length<2);
+const NrFields = ({reason,note,setReason,setNote}) => <div>
+  <label className="form-label">📦 سبب عدم الاستلام (أوردر تشييك)</label>
+  <div style={{display:'grid',gap:6}}>
+    {Object.entries(NR_REASONS).map(([k,v])=><label key={k} style={{display:'flex',alignItems:'center',gap:8,background:reason===k?'var(--yellow-bg)':'var(--bg3)',border:`1px solid ${reason===k?'var(--yellow)':'var(--border)'}`,borderRadius:8,padding:'9px 11px',cursor:'pointer',fontSize:13,color:'var(--text)'}}>
+      <input type="radio" name="nr_reason" checked={reason===k} onChange={()=>setReason(k)}/>{v}
+    </label>)}
+  </div>
+  {reason==='other'&&<textarea className="input" rows={3} style={{marginTop:8}} placeholder="اكتب السبب..." value={note} onChange={e=>setNote(e.target.value)} autoFocus/>}
+</div>;
 const toLocalInput = d => { const x=new Date(d); x.setMinutes(x.getMinutes()-x.getTimezoneOffset()); return x.toISOString().slice(0,16); };
 const at11 = days => { const d=new Date(); d.setDate(d.getDate()+days); d.setHours(11,0,0,0); return d; };
 const fmtFollow = iso => iso ? new Date(iso).toLocaleString('ar-EG',{weekday:'long',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'}) : 'من غير ميعاد';
@@ -689,7 +703,7 @@ const applyStatus = async (targets,status,extra,user,label) => {
     chunk.forEach(o=>ok.has(o.id)&&updated.push(o));
   }
   if(updated.length){
-    const extraTxt = status==='postponed'&&extra&&extra.follow_up_at ? ` (متابعة: ${fmtFollow(extra.follow_up_at)})` : status==='cancelled' ? ` (السبب: ${cancelLabel(extra)})` : '';
+    const extraTxt = status==='postponed'&&extra&&extra.follow_up_at ? ` (متابعة: ${fmtFollow(extra.follow_up_at)})` : status==='cancelled' ? ` (السبب: ${cancelLabel(extra)})` : status==='confirmed'&&extra&&extra.nr_reason ? ` (سبب عدم الاستلام: ${nrLabel(extra)})` : '';
     const refs=updated.slice(0,15).map(o=>o.order_ref).join('، ')+(updated.length>15?` … (+${updated.length-15})`:'');
     const detail = updated.length===1 ? `${updated[0].order_ref}: ${SL[updated[0].status]} → ${SL[status]}${extraTxt}` : `${updated.length} أوردر → ${SL[status]}${extraTxt}: ${refs}`;
     await sb.from('audit_logs').insert({id:uid(),user_id:user.id,user_name:user.name,action:label||(updated.length>1?'تحديث حالة bulk':'تحديث حالة'),entity:'orders',detail,created_at:now()});
@@ -736,14 +750,33 @@ const CancelModal = ({orders:list,user,onClose}) => {
   </Modal>;
 };
 
+const ConfirmCheckModal = ({orders:list,user,onClose}) => {
+  const [reason,setReason] = useState(list[0]&&list[0].nr_reason||'');
+  const [note,setNote] = useState(list[0]&&list[0].nr_note||'');
+  const [saving,setSaving] = useState(false);
+  const go = async () => {
+    if(nrBad(reason,note)){toast(reason==='other'?'اكتب السبب':'اختر سبب عدم الاستلام','error');return;}
+    setSaving(true);
+    const done=await applyStatus(list,'confirmed',{nr_reason:reason,nr_note:reason==='other'?note.trim():null},user);
+    if(done.length) toast(`تم التأكيد ✅ (${NR_REASONS[reason]})`,'success');
+    setSaving(false); onClose(done.length>0);
+  };
+  return <Modal show={true} onClose={()=>onClose(false)} title={list.length>1?`✅ تأكيد ${list.length} أوردر تشييك`:`✅ تأكيد أوردر تشييك ${list[0].order_ref}`} size="sm"
+    footer={<><button className="btn btn-ghost" onClick={()=>onClose(false)}>رجوع</button><button className="btn btn-primary" onClick={go} disabled={saving||nrBad(reason,note)}>{saving?'⏳ جاري الحفظ...':'تأكيد الأوردر'}</button></>}>
+    <NrFields reason={reason} note={note} setReason={setReason} setNote={setNote}/>
+  </Modal>;
+};
+
 // تغيير حالة بنفس القواعد في أي صفحة: مؤجل بيفتح التقويم، وملغي بيطلب السبب
 const useStatusActions = (user,find,reload,afterModalDone) => {
   const [pp,setPP] = useState(null);
   const [cc,setCC] = useState(null);
+  const [cf,setCF] = useState(null);
   const doStatus = async (id,status) => {
     const o=find(id); if(!o) return;
     if(status==='postponed'){setPP([o]);return;}
     if(status==='cancelled'){setCC([o]);return;}
+    if(status==='confirmed'&&o.is_check){setCF([o]);return;}
     const done=await applyStatus([o],status,null,user);
     if(done.length) toast(`تم التحديث إلى "${SL[status]}"`,'success');
     reload();
@@ -751,6 +784,7 @@ const useStatusActions = (user,find,reload,afterModalDone) => {
   const node = <>
     {pp&&<PostponeModal orders={pp} user={user} onClose={done=>{setPP(null);if(done&&afterModalDone)afterModalDone();reload();}}/>}
     {cc&&<CancelModal orders={cc} user={user} onClose={done=>{setCC(null);if(done&&afterModalDone)afterModalDone();reload();}}/>}
+    {cf&&<ConfirmCheckModal orders={cf} user={user} onClose={done=>{setCF(null);if(done&&afterModalDone)afterModalDone();reload();}}/>}
   </>;
   return {doStatus,node,openPostpone:o=>setPP([o]),openCancel:o=>setCC([o])};
 };
@@ -1103,6 +1137,7 @@ const StatusTime = ({o}) => <>
   <div style={{fontSize:9,color:'var(--text3)',marginTop:3,whiteSpace:'nowrap'}} title="وقت آخر تغيير للحالة">🕒 {fmtDate(statusTime(o))}</div>
   {o.status==='postponed'&&<div style={{fontSize:9,fontWeight:700,color:'var(--purple)',marginTop:2,whiteSpace:'nowrap'}}>⏰ متابعة: {fmtFollow(o.follow_up_at)}</div>}
   {o.status==='cancelled'&&o.cancel_reason&&<div style={{fontSize:9,fontWeight:700,color:'var(--red)',marginTop:2}}>🚫 {cancelLabel(o)}</div>}
+  {o.is_check&&o.nr_reason&&<div style={{fontSize:9,fontWeight:700,color:'var(--yellow)',marginTop:2}}>📦 {nrLabel(o)}</div>}
 </>;
 const RET_AR = {return:'↩️ استرجاع',exchange:'🔁 استبدال'};
 const RetBadge = ({o}) => o&&o.return_type?<span className="chip" style={{fontSize:9,marginRight:4,color:'var(--accent)',borderColor:'var(--accent)'}} title="طلب استرجاع/استبدال">{RET_AR[o.return_type]}</span>:null;
@@ -1517,8 +1552,36 @@ const Dashboard = ({user}) => {
 /* ═══════════════════════════════════
    ORDERS PAGE
 ═══════════════════════════════════ */
-const OrdersPage = ({user}) => {
+const CHK_DONE=['confirmed','shipped','delivered','not_delivered'];
+// إحصائية أسباب عدم الاستلام + تصديرها (أوردرات التشييك اللي ظاهرة حسب الفلاتر)
+const NR_COLORS = {courier_no_contact:'var(--blue)',not_available:'var(--purple)',wrong_size:'var(--orange)',late:'var(--red)',other:'var(--text2)'};
+const NrStats = ({orders}) => {
+  const withR = orders.filter(o=>o.nr_reason);
+  const cnt = Object.keys(NR_REASONS).map(k=>({k,n:withR.filter(o=>o.nr_reason===k).length}));
+  const exp = () => {
+    if(!withR.length){toast('مفيش أوردرات ليها سبب عدم استلام في الفلتر ده','error');return;}
+    const rows = withR.map(o=>({'رقم الأوردر':o.order_ref,'الاسم':(o.customer_name||'').replace(/\s*\(تشييك\)\s*$/,''),'الموبايل':o.customer_phone||'','العنوان':[o.city,o.area,o.customer_address].filter(Boolean).join(' - '),'سبب عدم الاستلام':nrLabel(o)}));
+    const ws=XLSX.utils.json_to_sheet(rows); ws['!cols']=[{wch:12},{wch:24},{wch:15},{wch:55},{wch:30}];
+    const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'أسباب عدم الاستلام');
+    XLSX.writeFile(wb,`not_received_reasons_${localISODate(new Date())}.xlsx`);
+  };
+  return <div className="table-wrap" style={{padding:16,marginBottom:14}}>
+    <div style={{display:'flex',alignItems:'center',gap:10,flexWrap:'wrap',marginBottom:12}}>
+      <div style={{fontWeight:700,fontSize:13,color:'var(--text)'}}>📦 أسباب عدم الاستلام <span style={{fontWeight:400,fontSize:11,color:'var(--text3)'}}>({withR.length} أوردر — بيتأثر بفلتر التاريخ والموظف)</span></div>
+      <button className="btn btn-ghost btn-sm" style={{marginRight:'auto'}} onClick={exp}>📥 تصدير الأسباب</button>
+    </div>
+    <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(170px,1fr))',gap:8}}>
+      {cnt.map(({k,n})=>{const pct=withR.length?Math.round(n*100/withR.length):0;return <div key={k} style={{background:'var(--bg3)',border:'1px solid var(--border)',borderRadius:10,padding:'10px 12px'}}>
+        <div style={{fontSize:11,color:'var(--text3)'}}>{NR_REASONS[k]}</div>
+        <div style={{display:'flex',alignItems:'baseline',gap:6,marginTop:4}}><span style={{fontSize:20,fontWeight:800,color:NR_COLORS[k]}}>{n}</span><span style={{fontSize:11,color:'var(--text3)'}}>{pct}%</span></div>
+        <div style={{height:4,background:'var(--border)',borderRadius:4,marginTop:6}}><div style={{height:4,width:pct+'%',background:NR_COLORS[k],borderRadius:4}}/></div>
+      </div>;})}
+    </div>
+  </div>;
+};
+const OrdersPage = ({user,checkMode}) => {
   const [orders,setOrders] = useState([]);
+  const [chkTab,setChkTab] = useState('open');   // صفحة التشييكات: open | confirmed | cancelled | all
   const dupMap = useDuplicates(orders);
   const [affs,setAffs] = useState([]);
   const [users,setUsers] = useState([]);
@@ -1537,7 +1600,7 @@ const OrdersPage = ({user}) => {
   const [page,setPage] = useState(1);
   const [sel,setSel] = useState([]);
   const [showAdvanced,setShowAdvanced] = useState(false);
-  const [modals,setModals] = useState({import:false,add:false,detail:null,edit:null,assign:null,bulkAssign:false});
+  const [modals,setModals] = useState({import:false,add:false,detail:null,edit:null,assign:null,bulkAssign:false,toCheck:false});
   const [printList,setPrint] = useState(null);
   const setM = (k,v) => setModals(m=>({...m,[k]:v}));
 
@@ -1545,8 +1608,9 @@ const OrdersPage = ({user}) => {
     const [a,u,o] = await Promise.all([
       sb.from('affiliates').select('*').order('name'),
       sb.from('users').select(USER_COLS).order('name'),
-      fetchAllRows(()=>(user.role==='call_center'?sb.from('orders').select('*').eq('assigned_to',user.id):sb.from('orders').select('*')).order('created_at',{ascending:false}).order('id')),
+      fetchAllRows(()=>{let q=user.role==='call_center'?sb.from('orders').select('*').eq('assigned_to',user.id):sb.from('orders').select('*'); if(checkMode) q=q.eq('is_check',true); return q.order('created_at',{ascending:false}).order('id');},{silent:!!checkMode,nullOnError:!!checkMode}),
     ]);
+    if(checkMode&&o===null) toast('صفحة التشييكات محتاجة تحديث الداتابيز (check-migration.sql)','error');
     setAffs(a.data||[]); setUsers(u.data||[]); setOrders(o||[]); setLoading(false);
     // الأوردرات اللي اتضغط لها على زرار الواتساب (للأدمن بس)
     if(user.role==='admin'){
@@ -1559,13 +1623,15 @@ const OrdersPage = ({user}) => {
       }
       setWaMap(ok?m:false);
     } else setWaMap(null);
-  },[user]);
+  },[user,checkMode]);
 
   useEffect(()=>{load();},[load]);
   useAutoRefresh(load);
 
+  const chkCounts = useMemo(()=>checkMode?{open:orders.filter(o=>!CHK_DONE.includes(o.status)&&o.status!=='cancelled').length,confirmed:orders.filter(o=>CHK_DONE.includes(o.status)).length,cancelled:orders.filter(o=>o.status==='cancelled').length,all:orders.length}:null,[orders,checkMode]);
   const filtered = useMemo(()=>{
     let res = orders.filter(o=>{
+      if(checkMode&&chkTab!=='all'){ if(chkTab==='open'&&(CHK_DONE.includes(o.status)||o.status==='cancelled')) return false; if(chkTab==='confirmed'&&!CHK_DONE.includes(o.status)) return false; if(chkTab==='cancelled'&&o.status!=='cancelled') return false; }
       if(search&&!`${o.order_ref} ${o.customer_name} ${o.customer_phone} ${o.city} ${o.product_name} ${o.customer_address}`.toLowerCase().includes(search.toLowerCase())) return false;
       if(fStatus&&o.status!==fStatus) return false;
       if(fAff&&o.affiliate_id!==fAff) return false;
@@ -1584,7 +1650,7 @@ const OrdersPage = ({user}) => {
       return sortDir==='asc'?String(av).localeCompare(String(bv),'ar'):String(bv).localeCompare(String(av),'ar');
     });
     return res;
-  },[orders,search,fStatus,fAff,fAssigned,fWa,waMap,dateFrom,dateTo,sortBy,sortDir]);
+  },[orders,search,fStatus,fAff,fAssigned,fWa,waMap,dateFrom,dateTo,sortBy,sortDir,checkMode,chkTab]);
 
   const paged = filtered.slice((page-1)*ps, page*ps);
   const allChk = paged.length>0&&paged.every(o=>sel.includes(o.id));
@@ -1614,11 +1680,16 @@ const OrdersPage = ({user}) => {
 
   return <div className="page">
     <div className="page-header">
-      <div><div className="page-title">{user.role==='call_center'?'أوردراتي':'إدارة الأوردرات'} 📋</div><div className="page-sub">{filtered.length} أوردر</div></div>
+      <div><div className="page-title">{checkMode?'التشييكات 🔍':user.role==='call_center'?'أوردراتي':'إدارة الأوردرات'}{checkMode?'':' 📋'}</div><div className="page-sub">{checkMode?'أوردرات المرتجع اللي محتاجة نكلّمها تاني — ':''}{filtered.length} أوردر</div></div>
       <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
         {sel.length>0&&<button className="btn btn-ghost" onClick={()=>setPrint(orders.filter(o=>sel.includes(o.id)))}>🖨️ طباعة ({sel.length})</button>}
         {(user.role==='admin'||user.role==='call_center')&&<button className="btn btn-warning" onClick={()=>setM('ret',true)}>🔁 استرجاع / استبدال</button>}
-        {user.role==='admin'&&<>
+        {checkMode&&user.role==='admin'&&<>
+          <button className="btn btn-ghost" onClick={()=>setM('toCheck',true)}>🔁 تحويل أوردرات لتشييك</button>
+          <button className="btn btn-ghost" onClick={()=>setM('add',true)}>➕ إضافة تشييك</button>
+          <button className="btn btn-primary" onClick={()=>setM('import',true)}>📤 استيراد تشييكات</button>
+        </>}
+        {!checkMode&&user.role==='admin'&&<>
           <button className="btn btn-ghost" onClick={()=>exportConfirmedOrders(orders.filter(o=>o.status==='confirmed'),affs,dupMap)}>📥 تصدير مؤكدة</button>
           <button className="btn btn-ghost" disabled={sel.length===0} title={sel.length===0?'حدد أوردرات الأول':''} onClick={()=>exportConfirmedOrders(orders.filter(o=>sel.includes(o.id)),affs,dupMap,'selected_orders')}>📤 تصدير المحدد ({sel.length})</button>
           <button className="btn btn-ghost" onClick={()=>setM('add',true)}>➕ إضافة</button>
@@ -1627,6 +1698,10 @@ const OrdersPage = ({user}) => {
       </div>
     </div>
 
+    {checkMode&&user.role==='admin'&&<NrStats orders={orders.filter(o=>(!dateFrom||(o.created_at||'')>=dateFrom)&&(!dateTo||(o.created_at||'')<=dateTo+'T23:59:59')&&(!fAssigned||(fAssigned==='__unassigned__'?!o.assigned_to:o.assigned_to===fAssigned)))}/>}
+    {checkMode&&<div style={{display:'flex',gap:6,flexWrap:'wrap',marginBottom:10}}>
+      {[['open','⏳ محتاجة تشييك'],['confirmed','✅ اتأكدت'],['cancelled','🚫 اتلغت'],['all','الكل']].map(([k,l])=><button key={k} className={`btn btn-sm ${chkTab===k?'btn-primary':'btn-ghost'}`} onClick={()=>{setChkTab(k);setPage(1);}}>{l} ({chkCounts[k]})</button>)}
+    </div>}
     <div className="table-wrap">
       <div className="table-toolbar" style={{flexDirection:'column',gap:8}}>
         {/* Row 1: Search + page size + advanced toggle */}
@@ -1832,8 +1907,9 @@ const OrdersPage = ({user}) => {
     {modals.detail&&<DetailModal order={modals.detail} user={user} affs={affs} users={users} doStatus={doStatus} onEdit={()=>{setM('edit',modals.detail);setM('detail',null);}} onPrint={()=>{setPrint([modals.detail]);setM('detail',null);}} dups={dupMap[modals.detail.id]} onClose={()=>{setM('detail',null);load();}}/>}
     {modals.edit&&<EditModal order={modals.edit} user={user} affs={affs} onClose={()=>{setM('edit',null);load();}}/>}
     {modals.ret&&<ReturnModal onClose={done=>{setM('ret',false);if(done)load();}}/>}
-    {modals.import&&<ImportModal user={user} affs={affs} onClose={()=>{setM('import',false);load();}}/>}
-    {modals.add&&<AddModal user={user} affs={affs} onClose={()=>{setM('add',false);load();}}/>}
+    {modals.import&&<ImportModal user={user} affs={affs} asCheck={!!checkMode} onClose={()=>{setM('import',false);load();}}/>}
+    {modals.add&&<AddModal user={user} affs={affs} initStatus={checkMode?'check':undefined} onClose={()=>{setM('add',false);load();}}/>}
+    {modals.toCheck&&<ToCheckModal user={user} ccUsers={ccUsers} onClose={()=>{setM('toCheck',false);load();}}/>}
     {modals.assign&&<AssignModal order={modals.assign} ccUsers={ccUsers} user={user} onClose={()=>{setM('assign',null);load();}}/>}
     {statusNode}
     {modals.bulkStatus&&<BulkStatusModal orders={orders.filter(o=>sel.includes(o.id))} allowed={user.role==='admin'?Object.keys(SL):user.role==='call_center'?ccAllow:shipAllow} user={user} onClose={done=>{setM('bulkStatus',false);if(done)setSel([]);load();}}/>}
@@ -1889,6 +1965,7 @@ const DetailModal = ({order,user,affs,users,doStatus,onEdit,onPrint,onClose,dups
       <span className="chip">🕒 آخر تغيير للحالة: {fmtDate(statusTime(order))}</span>
       {order.status==='postponed'&&<span className="chip" style={{color:'var(--purple)',borderColor:'var(--purple)'}}>⏰ متابعة: {fmtFollow(order.follow_up_at)}</span>}
       {order.status==='cancelled'&&<span className="chip" style={{color:'var(--red)',borderColor:'var(--red)'}}>🚫 {cancelLabel(order)}</span>}
+      {order.is_check&&<span className="chip" style={{color:'var(--yellow)',borderColor:'var(--yellow)'}}>🔍 تشييك{order.nr_reason?` — سبب عدم الاستلام: ${nrLabel(order)}`:''}</span>}
       {aff&&<span className="chip">🎯 {aff.name}</span>}
       {au&&<span className="chip">👤 {au.name}</span>}
       {order.source&&<span className="chip">📡 {order.source}</span>}
@@ -1978,6 +2055,7 @@ const EditModal = ({order,user,affs,onClose}) => {
     const p={...f};
     if(p.status==='postponed'){ if(!fu){toast('اختر ميعاد المتابعة','error');return;} p.follow_up_at=new Date(fu).toISOString(); }
     if(p.status==='cancelled'){ if(!p.cancel_reason){toast('اختر سبب الإلغاء','error');return;} if(p.cancel_reason==='other'&&!(p.cancel_note||'').trim()){toast('اكتب السبب','error');return;} }
+    if(order.is_check&&p.status==='confirmed'&&order.status!=='confirmed'){ if(nrBad(p.nr_reason,p.nr_note)){toast(p.nr_reason==='other'?'اكتب سبب عدم الاستلام':'اختر سبب عدم الاستلام','error');return;} if(p.nr_reason!=='other') p.nr_note=null; }
     setSaving(true);
     const {error} = await sb.from('orders').update({...p,updated_at:now(),...(p.status!==order.status?{status_updated_at:now()}:{})}).eq('id',order.id);
     if(error){toast('حدث خطأ: '+error.message,'error');setSaving(false);return;}
@@ -2004,6 +2082,7 @@ const EditModal = ({order,user,affs,onClose}) => {
       </div>
       {f.status==='postponed'&&<div style={{gridColumn:'1/-1',marginBottom:12}}><PostponeFields value={fu} onChange={setFu}/></div>}
       {f.status==='cancelled'&&<div style={{gridColumn:'1/-1',marginBottom:12}}><CancelFields reason={f.cancel_reason||''} note={f.cancel_note||''} setReason={v=>sf('cancel_reason',v)} setNote={v=>sf('cancel_note',v)}/></div>}
+      {order.is_check&&f.status==='confirmed'&&order.status!=='confirmed'&&<div style={{gridColumn:'1/-1',marginBottom:12}}><NrFields reason={f.nr_reason||''} note={f.nr_note||''} setReason={v=>sf('nr_reason',v)} setNote={v=>sf('nr_note',v)}/></div>}
       {inp('اسم العميل','customer_name')}
       {inp('التليفون','customer_phone')}
       {inp('تليفون بديل','customer_alt_phone')}
@@ -2043,7 +2122,7 @@ const EditModal = ({order,user,affs,onClose}) => {
 /* ═══════════════════════════════════
    IMPORT MODAL
 ═══════════════════════════════════ */
-const ImportModal = ({user,affs,onClose}) => {
+const ImportModal = ({user,affs,onClose,asCheck}) => {
   const [step,setStep] = useState(1);
   const [rows,setRows] = useState([]);
   const [errs,setErrs] = useState([]);
@@ -2078,6 +2157,7 @@ const ImportModal = ({user,affs,onClose}) => {
         const ref2=String(m.order_ref||row['ID']||'').trim();
         const name=String(m.customer_name||row['FullName']||'').trim();
         if(!ref2){ers.push(`صف ${i+2}: ID مفقود`);return;}
+        if(asCheck&&exist.has(ref2)){ if(seen.has(ref2)){ers.push(`صف ${i+2}: ${ref2} مكرر داخل الملف (اتاخد أول صف بس)`);return;} seen.add(ref2); valid.push({id:'x'+i,existing:true,order_ref:ref2,customer_name:name||'',customer_phone:String(m.customer_phone||'').trim(),city:String(m.city||'').trim()}); return; }
         if(!name){ers.push(`صف ${i+2}: اسم العميل مفقود`);return;}
         if(exist.has(ref2)){ers.push(`صف ${i+2}: ${ref2} موجود مسبقاً`);return;}
         if(seen.has(ref2)){ers.push(`صف ${i+2}: ${ref2} مكرر داخل الملف (اتاخد أول صف بس)`);return;}
@@ -2114,7 +2194,20 @@ const ImportModal = ({user,affs,onClose}) => {
   const confirm = async () => {
     if(rangeErr){toast(rangeErr,'error');return;}
     setImporting(true);
-    const ins=rows.map((r,i)=>{const cc=assignIdx(i);return {...r,affiliate_id:defAff||null,assigned_to:cc,status:cc?'assigned':'new'};});
+    let conv=0;
+    if(asCheck){   // أوردرات موجودة في السيستم: تتحوّل لتشييك (+ توزيع لو اتحدد موظف)
+      const groups={};
+      rows.forEach((r,i)=>{if(!r.existing)return; const cc=assignIdx(i)||''; (groups[cc]=groups[cc]||[]).push(r.order_ref);});
+      for(const [cc,refs] of Object.entries(groups)){
+        for(let k=0;k<refs.length;k+=150){
+          const patch={status:'check',is_check:true,updated_at:now(),status_updated_at:now()}; if(cc) patch.assigned_to=cc;
+          const {data,error}=await sb.from('orders').update(patch).in('order_ref',refs.slice(k,k+150)).select('id');
+          if(error){toast('خطأ في تحويل الأوردرات الموجودة: '+error.message,'error');setImporting(false);return;}
+          conv+=(data||[]).length;
+        }
+      }
+    }
+    const ins=rows.map((r,i)=>[r,i]).filter(([r])=>!r.existing).map(([r,i])=>{const cc=assignIdx(i);const {existing,...rr}=r;return {...rr,affiliate_id:defAff||null,assigned_to:cc,status:asCheck?'check':(cc?'assigned':'new'),...(asCheck?{is_check:true}:{})};});
     let done=0, skipped=0;
     for(let i=0;i<ins.length;i+=100){
       const chunk=ins.slice(i,i+100);
@@ -2129,8 +2222,8 @@ const ImportModal = ({user,affs,onClose}) => {
     }
     const ccName = ccUsers.find(u=>u.id===defCC)?.name||'';
     const detail = `تم استيراد ${done} أوردر من ${fname}${skipped?` (تخطي ${skipped} موجودين مسبقاً)`:''}${defAff?' | أفيلييت: '+affs.find(a=>a.id===defAff)?.name:''}${distMode==='ranges'?' | توزيع: '+rangeList.filter(r=>r.cc).map(r=>`${r.from}–${r.to} → ${ccName_(r.cc)}`).join('، '):(defCC?' | مسند لـ: '+ccName:'')}`;
-    await sb.from('audit_logs').insert({id:uid(),user_id:user.id,user_name:user.name,action:'استيراد أوردرات',entity:'orders',detail,created_at:now()});
-    toast(`تم استيراد ${done} أوردر ✅${skipped?` (وتم تخطي ${skipped} موجودين مسبقاً)`:''}`,'success'); onClose();
+    await sb.from('audit_logs').insert({id:uid(),user_id:user.id,user_name:user.name,action:asCheck?'استيراد تشييكات':'استيراد أوردرات',entity:'orders',detail:(asCheck?`تشييك: ${conv} أوردر موجود اتحوّل + `:'')+detail,created_at:now()});
+    toast(asCheck?`تم ✅ ${done} تشييك جديد + ${conv} أوردر موجود اتحوّل لتشييك`:`تم استيراد ${done} أوردر ✅${skipped?` (وتم تخطي ${skipped} موجودين مسبقاً)`:''}`,'success'); onClose();
   };
 
   const dlTemplate = () => {
@@ -2138,13 +2231,14 @@ const ImportModal = ({user,affs,onClose}) => {
     const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'orders');XLSX.writeFile(wb,'orders_template.xlsx');
   };
 
-  return <Modal show={true} onClose={onClose} title="📤 استيراد الأوردرات من Excel" size="md"
+  return <Modal show={true} onClose={onClose} title={asCheck?'📤 استيراد تشييكات من Excel':'📤 استيراد الأوردرات من Excel'} size="md"
     footer={<><button className="btn btn-ghost" onClick={onClose}>إلغاء</button>{step===2&&rows.length>0&&<button className="btn btn-primary" onClick={confirm} disabled={importing||!!rangeErr}>{importing?'⏳ جاري...':'✅ تأكيد الاستيراد ('+rows.length+')'}</button>}</>}>
     {step===1?<>
       <div className={drag?'upload-zone drag-over':'upload-zone'} onDragOver={e=>{e.preventDefault();setDrag(true)}} onDragLeave={()=>setDrag(false)} onDrop={e=>{e.preventDefault();setDrag(false);handleFile(e.dataTransfer.files[0])}} onClick={()=>ref.current.click()}>
         <div style={{fontSize:36,marginBottom:12}}>📊</div>
         <div style={{fontSize:14,fontWeight:700,color:'var(--text)',marginBottom:6}}>اسحب ملف Excel هنا أو اضغط</div>
         <div style={{fontSize:12,color:'var(--text3)'}}>نفس فورمات الملف المُصدَّر من النظام</div>
+        {asCheck&&<div style={{fontSize:11,color:'var(--yellow)',marginTop:8,lineHeight:1.7}}>كل الأوردرات هتتسجّل "تشييك". لو رقم الأوردر (ID) موجود في السيستم، الأوردر نفسه هيتحوّل لتشييك بدل ما يتعمل نسخة جديدة.</div>}
       </div>
       <input ref={ref} type="file" accept=".xlsx,.csv" style={{display:'none'}} onChange={e=>handleFile(e.target.files[0])}/>
       <div style={{marginTop:12,textAlign:'center'}}><button className="btn btn-ghost btn-sm" onClick={dlTemplate}>📥 تحميل قالب Excel</button></div>
@@ -2202,7 +2296,7 @@ const ImportModal = ({user,affs,onClose}) => {
         {rows.map((r,i)=>{const cc=assignIdx(i);return <div key={r.id} style={{background:'var(--bg3)',borderRadius:8,padding:9,marginBottom:7,display:'flex',gap:8,alignItems:'center'}}>
           <span style={{fontSize:10,fontWeight:700,color:'var(--accent)',minWidth:28}}>#{i+1}</span>
           <div style={{flex:1,minWidth:0}}>
-            <div style={{fontWeight:600,color:'var(--text)',fontSize:12}}>{r.order_ref} — {r.customer_name}</div>
+            <div style={{fontWeight:600,color:'var(--text)',fontSize:12}}>{r.order_ref} — {r.customer_name}{r.existing&&<span className="chip" style={{fontSize:9,marginRight:6,color:'var(--yellow)',borderColor:'var(--yellow)'}}>موجود ← هيتحوّل تشييك</span>}</div>
             <div style={{color:'var(--text3)',fontSize:11}}>{r.customer_phone} · {r.city} · {fmtMoney(r.total_cost)}</div>
           </div>
           {cc&&<span className="chip" style={{fontSize:9,flexShrink:0}}>👤 {ccName_(cc)}</span>}
@@ -2215,8 +2309,8 @@ const ImportModal = ({user,affs,onClose}) => {
 /* ═══════════════════════════════════
    ADD ORDER MODAL
 ═══════════════════════════════════ */
-const AddModal = ({user,affs,onClose}) => {
-  const [f,setF] = useState({order_ref:'ORD-'+Math.floor(Math.random()*90000+10000),customer_name:'',customer_phone:'',customer_alt_phone:'',city:'',customer_address:'',product_name:'',variant:'',sku:'',quantity:1,item_price:0,total_cost:0,product_cost:0,shipping_cost:0,discount:0,source:'',payment_method:'cod',affiliate_id:'',status:'new',note:''});
+const AddModal = ({user,affs,onClose,initStatus}) => {
+  const [f,setF] = useState({order_ref:'ORD-'+Math.floor(Math.random()*90000+10000),customer_name:'',customer_phone:'',customer_alt_phone:'',city:'',customer_address:'',product_name:'',variant:'',sku:'',quantity:1,item_price:0,total_cost:0,product_cost:0,shipping_cost:0,discount:0,source:'',payment_method:'cod',affiliate_id:'',status:initStatus||'new',note:''});
   const [saving,setSaving] = useState(false);
   const sf=(k,v)=>setF(x=>({...x,[k]:v}));
 
@@ -2228,7 +2322,7 @@ const AddModal = ({user,affs,onClose}) => {
     toast('تم الإضافة ✅','success'); onClose();
   };
 
-  return <Modal show={true} onClose={onClose} title="➕ إضافة أوردر" size="lg"
+  return <Modal show={true} onClose={onClose} title={initStatus==='check'?'➕ إضافة أوردر تشييك':'➕ إضافة أوردر'} size="lg"
     footer={<><button className="btn btn-ghost" onClick={onClose}>إلغاء</button><button className="btn btn-primary" onClick={save} disabled={saving}>{saving?'⏳...':'💾 حفظ'}</button></>}>
     <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:12}}>
       <div className="form-group"><label className="form-label">رقم الأوردر</label><input className="input" value={f.order_ref} onChange={e=>sf('order_ref',e.target.value)}/></div>
@@ -2263,6 +2357,45 @@ const AddModal = ({user,affs,onClose}) => {
 /* ═══════════════════════════════════
    ASSIGN MODALS
 ═══════════════════════════════════ */
+// تحويل أوردرات موجودة لتشييك بأرقامها (لصق أرقام الأوردرات)
+const ToCheckModal = ({user,ccUsers,onClose}) => {
+  const [txt,setTxt]=useState('');
+  const [cc,setCc]=useState('');
+  const [saving,setSaving]=useState(false);
+  const [res,setRes]=useState(null);
+  const refs=[...new Set(txt.split(/[\s,،]+/).map(x=>x.trim()).filter(Boolean))];
+  const go=async()=>{
+    if(!refs.length){toast('اكتب أرقام الأوردرات','error');return;}
+    setSaving(true);
+    let ok=[];
+    for(let k=0;k<refs.length;k+=150){
+      const patch={status:'check',is_check:true,updated_at:now(),status_updated_at:now()}; if(cc) patch.assigned_to=cc;
+      const {data,error}=await sb.from('orders').update(patch).in('order_ref',refs.slice(k,k+150)).select('order_ref');
+      if(error){toast('خطأ: '+error.message,'error');setSaving(false);return;}
+      ok=ok.concat((data||[]).map(d=>String(d.order_ref)));
+    }
+    const missing=refs.filter(r=>!ok.includes(r));
+    await sb.from('audit_logs').insert({id:uid(),user_id:user.id,user_name:user.name,action:'تحويل لتشييك',entity:'orders',detail:`${ok.length} أوردر${cc?' → '+(ccUsers.find(u=>u.id===cc)?.name||''):''}`,created_at:now()});
+    setSaving(false); setRes({ok:ok.length,missing});
+    if(!missing.length){toast(`تم تحويل ${ok.length} أوردر لتشييك ✅`,'success'); onClose();}
+  };
+  return <Modal show={true} onClose={onClose} title="🔁 تحويل أوردرات لتشييك" size="sm"
+    footer={<><button className="btn btn-ghost" onClick={onClose}>{res?'إغلاق':'إلغاء'}</button>{!res&&<button className="btn btn-primary" onClick={go} disabled={saving||!refs.length}>{saving?'⏳...':`تحويل ${refs.length||''}`}</button>}</>}>
+    {res?<div style={{fontSize:12,lineHeight:1.9}}>
+      <div style={{color:'var(--green)'}}>✅ اتحوّل {res.ok} أوردر لتشييك</div>
+      {res.missing.length>0&&<div style={{color:'var(--red)'}}>⚠️ مش موجودين في السيستم ({res.missing.length}): {res.missing.join('، ')}</div>}
+    </div>:<>
+      <div className="form-group"><label className="form-label">أرقام الأوردرات (كل رقم في سطر أو بينهم مسافة/فاصلة)</label>
+        <textarea className="input" rows={6} value={txt} onChange={e=>setTxt(e.target.value)} placeholder={'22707\n22869\n22861'} style={{direction:'ltr',textAlign:'right',fontFamily:'monospace'}}/>
+      </div>
+      <div className="form-group"><label className="form-label">توزيع على موظف (اختياري)</label>
+        <select className="input select" value={cc} onChange={e=>setCc(e.target.value)}><option value="">من غير تغيير الموظف</option>{ccUsers.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select>
+      </div>
+      <div style={{fontSize:11,color:'var(--text3)'}}>الأوردرات دي حالتها هتبقى "تشييك" وهتظهر في صفحة التشييكات للموظف المسند ليها.</div>
+    </>}
+  </Modal>;
+};
+
 const AssignModal = ({order,ccUsers,user,onClose}) => {
   const [sel,setSel] = useState('');
   const go = async () => {
@@ -2307,9 +2440,12 @@ const BulkStatusModal = ({orders:sel,allowed,user,onClose}) => {
   const [when,setWhen] = useState(()=>toLocalInput(at11(1)));
   const [reason,setReason] = useState('');
   const [note,setNote] = useState('');
+  const [nr,setNr] = useState('');
+  const [nrNote,setNrNote] = useState('');
   const counts = sel.reduce((m,o)=>(m[o.status]=(m[o.status]||0)+1,m),{});
   const targets = status==='postponed' ? sel : sel.filter(o=>o.status!==status);
-  const bad = (status==='cancelled'&&(!reason||(reason==='other'&&note.trim().length<2))) || (status==='postponed'&&!when);
+  const chkT = status==='confirmed' ? targets.filter(o=>o.is_check) : [];
+  const bad = (status==='cancelled'&&(!reason||(reason==='other'&&note.trim().length<2))) || (status==='postponed'&&!when) || (chkT.length>0&&nrBad(nr,nrNote));
   const go = async () => {
     if(!status){toast('اختر الحالة الجديدة','error');return;}
     if(!targets.length){toast('كل الأوردرات المحددة في الحالة دي بالفعل','error');return;}
@@ -2317,7 +2453,13 @@ const BulkStatusModal = ({orders:sel,allowed,user,onClose}) => {
     if(status==='cancelled'&&reason==='other'&&note.trim().length<2){toast('اكتب السبب','error');return;}
     setSaving(true);
     const extra = status==='postponed' ? {follow_up_at:new Date(when).toISOString()} : status==='cancelled' ? {cancel_reason:reason,cancel_note:reason==='other'?note.trim():null} : null;
-    const updated = await applyStatus(targets,status,extra,user);
+    let updated;
+    if(chkT.length){   // أوردرات التشييك بتتأكد بسبب عدم الاستلام، والباقي عادي
+      const a=await applyStatus(chkT,'confirmed',{nr_reason:nr,nr_note:nr==='other'?nrNote.trim():null},user);
+      const rest=targets.filter(o=>!o.is_check);
+      const b=rest.length?await applyStatus(rest,status,extra,user):[];
+      updated=[...a,...b];
+    } else updated = await applyStatus(targets,status,extra,user);
     if(updated.length===targets.length) toast(`تم تحديث ${updated.length} أوردر إلى "${SL[status]}" ✅`,'success');
     else toast(`تم تحديث ${updated.length} من ${targets.length} أوردر`,'error');
     setSaving(false); onClose(updated.length>0);
@@ -2333,6 +2475,7 @@ const BulkStatusModal = ({orders:sel,allowed,user,onClose}) => {
     </div>
     {status==='postponed'&&<div style={{margin:'0 0 12px'}}><PostponeFields value={when} onChange={setWhen}/></div>}
     {status==='cancelled'&&<div style={{margin:'0 0 12px'}}><CancelFields reason={reason} note={note} setReason={setReason} setNote={setNote}/></div>}
+    {chkT.length>0&&<div style={{margin:'0 0 12px'}}><div style={{fontSize:11,color:'var(--yellow)',marginBottom:6}}>{chkT.length} منهم أوردرات تشييك — السبب ده هيتسجّل ليهم</div><NrFields reason={nr} note={nrNote} setReason={setNr} setNote={setNrNote}/></div>}
     {status&&<div style={{background:'var(--blue-bg)',borderRadius:8,padding:12,fontSize:12,color:'var(--blue)'}}>
       هيتحدّث {targets.length} أوردر إلى "{SL[status]}"{sel.length-targets.length>0&&` — وتم تخطي ${sel.length-targets.length} لأنهم في الحالة دي بالفعل`}
     </div>}
@@ -2909,8 +3052,8 @@ const AuditPage = () => {
    APP SHELL
 ═══════════════════════════════════ */
 const NAV={
-  admin:[{id:'dashboard',icon:'📊',label:'لوحة التحكم'},{id:'orders',icon:'📋',label:'الأوردرات'},{id:'followups',icon:'⏰',label:'مطلوب متابعة'},{id:'review',icon:'🔁',label:'المراجعة'},{id:'shipping',icon:'🚚',label:'قسم الشحن'},{id:'affiliates',icon:'🎯',label:'الأفيليتس'},{id:'commissions',icon:'💰',label:'العمولات'},{id:'users',icon:'👥',label:'المستخدمون'},{id:'cancellations',icon:'🚫',label:'الإلغاءات'},{id:'audit',icon:'📝',label:'سجل النشاطات'}],
-  call_center:[{id:'orders',icon:'📋',label:'أوردراتي'},{id:'followups',icon:'⏰',label:'مطلوب متابعة'}],
+  admin:[{id:'dashboard',icon:'📊',label:'لوحة التحكم'},{id:'orders',icon:'📋',label:'الأوردرات'},{id:'checks',icon:'🔍',label:'التشييكات'},{id:'followups',icon:'⏰',label:'مطلوب متابعة'},{id:'review',icon:'🔁',label:'المراجعة'},{id:'shipping',icon:'🚚',label:'قسم الشحن'},{id:'affiliates',icon:'🎯',label:'الأفيليتس'},{id:'commissions',icon:'💰',label:'العمولات'},{id:'users',icon:'👥',label:'المستخدمون'},{id:'cancellations',icon:'🚫',label:'الإلغاءات'},{id:'audit',icon:'📝',label:'سجل النشاطات'}],
+  call_center:[{id:'orders',icon:'📋',label:'أوردراتي'},{id:'checks',icon:'🔍',label:'التشييكات'},{id:'followups',icon:'⏰',label:'مطلوب متابعة'}],
   shipping:[{id:'shipping',icon:'🚚',label:'قسم الشحن'}],
 };
 
@@ -2919,7 +3062,7 @@ const NAV={
    "مرة اتصال" = ضغطات اتصال/واتساب ورا بعض (لو بينهم أكتر من 30 دقيقة تبقى مرة جديدة)
    المرة الأولى = أول اتصال، والمرة التانية وما بعدها = مراجعة
 ═══════════════════════════════════ */
-const REV_OPEN=['new','assigned','pending','no_answer_1','no_answer_2','follow_up'];
+const REV_OPEN=['new','assigned','pending','no_answer_1','no_answer_2','follow_up','check'];
 const durTxt = ms => { if(ms==null||isNaN(ms)) return '-'; const m=Math.max(0,Math.round(ms/60000)); if(m<60) return `${m} دقيقة`; const h=m/60; if(h<24) return `${h<10?h.toFixed(1):Math.round(h)} ساعة`; return `${(h/24).toFixed(1)} يوم`; };
 const RoundsChip = ({n}) => { const c=n>=2?'var(--green)':n===1?'var(--orange)':'var(--red)'; return <span className="chip" style={{fontSize:10,color:c,borderColor:c,fontWeight:700}}>{n===0?'متكلمتش':n===1?'مرة واحدة':`${n} مرات`}</span>; };
 const ReviewPage = ({user}) => {
@@ -3119,18 +3262,19 @@ const Shell = ({user,onLogout}) => {
       const endToday=new Date(); endToday.setHours(23,59,59,999);
       const H=()=>sb.from('orders').select('id',{count:'exact',head:true});
       const cnt=q=>q.then(r=>r.count||0,()=>0);
-      const [bOrders,bShip,bComm,bFu]=await Promise.all([
+      const [bOrders,bShip,bComm,bFu,bChk]=await Promise.all([
         user.role==='admin' ? cnt(H().in('status',['new','pending'])) : cnt(H().eq('assigned_to',user.id).not('status','in','(confirmed,cancelled,delivered)')),
         cnt(H().eq('status','confirmed')),
         cnt(sb.from('commissions').select('id',{count:'exact',head:true}).eq('is_paid',false)),
         cnt(H().eq('status','postponed').lte('follow_up_at',endToday.toISOString())),
+        user.role==='admin' ? cnt(H().eq('status','check')) : cnt(H().eq('assigned_to',user.id).eq('status','check')),
       ]);
-      setBadges({orders:bOrders,shipping:bShip,commissions:bComm,followups:bFu});
+      setBadges({orders:bOrders,shipping:bShip,commissions:bComm,followups:bFu,checks:bChk});
     })();
   },[page,user,tick]);
 
-  const pages={dashboard:<Dashboard user={user}/>,orders:<OrdersPage user={user}/>,shipping:<ShippingPage user={user}/>,affiliates:<AffsPage user={user}/>,commissions:<CommsPage user={user}/>,users:<UsersPage user={user}/>,audit:<AuditPage/>,review:<ReviewPage user={user}/>,followups:<FollowUpsPage user={user}/>,cancellations:<CancellationsPage user={user}/>};
-  const titles={dashboard:'لوحة التحكم',orders:'الأوردرات',shipping:'قسم الشحن',affiliates:'الأفيليتس',commissions:'العمولات',users:'المستخدمون',audit:'سجل النشاطات',review:'المراجعة',followups:'مطلوب متابعة',cancellations:'الإلغاءات'};
+  const pages={dashboard:<Dashboard user={user}/>,orders:<OrdersPage user={user}/>,checks:<OrdersPage key="checks" user={user} checkMode/>,shipping:<ShippingPage user={user}/>,affiliates:<AffsPage user={user}/>,commissions:<CommsPage user={user}/>,users:<UsersPage user={user}/>,audit:<AuditPage/>,review:<ReviewPage user={user}/>,followups:<FollowUpsPage user={user}/>,cancellations:<CancellationsPage user={user}/>};
+  const titles={dashboard:'لوحة التحكم',orders:'الأوردرات',checks:'التشييكات',shipping:'قسم الشحن',affiliates:'الأفيليتس',commissions:'العمولات',users:'المستخدمون',audit:'سجل النشاطات',review:'المراجعة',followups:'مطلوب متابعة',cancellations:'الإلغاءات'};
   const rc={admin:'var(--accent)',call_center:'var(--purple)',shipping:'var(--orange)'};
 
   return <div className="app-layout">
