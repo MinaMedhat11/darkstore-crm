@@ -274,7 +274,7 @@ const { useState, useEffect, useRef, useCallback, useMemo } = React;
 /* ═══════════════════════════════════
    SUPABASE
 ═══════════════════════════════════ */
-const APP_VERSION = '2026.12.14-xmas';
+const APP_VERSION = '2026.12.14-xmas2';
 const SB_URL = 'https://iaazxlitrnvijamyvwvy.supabase.co';
 const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlhYXp4bGl0cm52aWphbXl2d3Z5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg0NDQwNDIsImV4cCI6MjA5NDAyMDA0Mn0.FY7NTmfPsMkBY2KXOV56eBq9HWpoOpIfXtw-YAPrxo4';
 let SESSION_TOKEN = localStorage.getItem('crm_t')||'';
@@ -3393,7 +3393,7 @@ function draw(){
 btn.onclick=function(){off=!off;try{localStorage.setItem('crm_snow',off?'off':'on');}catch(e){}draw();};
 function deco(){
   var l=document.querySelector('.sidebar-logo');
-  if(l&&!l.querySelector('.xhat')){l.querySelector('.logo-icon').style.position='relative';l.insertAdjacentHTML('beforeend',hat);l.insertAdjacentHTML('afterend','<div class="xban">🎅 كريسماس سعيد يا فريق ❄️</div>');}
+  if(l&&!l.querySelector('.xhat')){l.querySelector('.logo-icon').style.position='relative';l.insertAdjacentHTML('beforeend',hat);l.insertAdjacentHTML('afterend','<div class="xban">🎅 كل سنة وانتوا طيبييييين ❄️</div>');}
   var g=document.querySelector('.login-logo-icon');
   if(g&&!g.querySelector('.xhat'))g.insertAdjacentHTML('beforeend',hat);
   draw();
