@@ -274,7 +274,7 @@ const { useState, useEffect, useRef, useCallback, useMemo } = React;
 /* ═══════════════════════════════════
    SUPABASE
 ═══════════════════════════════════ */
-const APP_VERSION = '2026.11.29-checks2';
+const APP_VERSION = '2026.12.14-xmas';
 const SB_URL = 'https://iaazxlitrnvijamyvwvy.supabase.co';
 const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlhYXp4bGl0cm52aWphbXl2d3Z5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg0NDQwNDIsImV4cCI6MjA5NDAyMDA0Mn0.FY7NTmfPsMkBY2KXOV56eBq9HWpoOpIfXtw-YAPrxo4';
 let SESSION_TOKEN = localStorage.getItem('crm_t')||'';
@@ -3340,5 +3340,67 @@ const App = () => {
 
 ReactDOM.render(<App/>,document.getElementById('root'));
 </script>
+<!-- ═══ ثيم الكريسماس — لإلغائه امسح البلوك ده لحد "نهاية ثيم الكريسماس" ═══ -->
+<script>
+(function(){
+var css=`@media screen{
+:root{--bg:#0a1511;--bg2:#10201a;--bg3:#162b22;--bg4:#1d372c;--border:#264438;--border2:#335c4b;
+--accent:#c8323c;--accent2:#ff6b6f;--accent-glow:rgba(200,50,60,.2);--text:#f6f1e6;--text2:#b9c9bf;--text3:#76907f}
+.sidebar{background:linear-gradient(180deg,#123027,#0d1b16 60%,#1c1114)}
+.sidebar-logo{position:relative}
+.nav-item.active{box-shadow:inset -3px 0 0 #e8b84b;color:#fff}
+.nav-badge{background:#c8323c}
+.topbar{border-bottom:0;overflow:visible}
+.topbar::after{content:'';position:absolute;left:0;right:0;top:100%;height:20px;pointer-events:none;background:var(--lights) repeat-x}
+.page{padding-top:32px}
+.page-title::after{content:' 🎄'}
+.stat-card{overflow:visible;border-color:var(--border2)}
+.stat-card::before{display:none}
+.stat-card::after{content:'';position:absolute;left:-1px;right:-1px;top:-6px;height:18px;pointer-events:none;background:var(--snowcap) no-repeat;background-size:100% 100%}
+.table-wrap{border-color:var(--border2);border-top:2px solid #e8b84b}
+.btn-primary{background:linear-gradient(135deg,#d23a44,#a81f2b);box-shadow:0 0 0 1px rgba(232,184,75,.45)}
+.xhat{position:absolute;top:4px;right:2px;width:38px;transform:rotate(18deg);pointer-events:none}
+.xban{margin:14px 12px 4px;padding:10px;border-radius:12px;text-align:center;font-weight:800;font-size:12px;color:#ffe2a0;border:1px dashed #e8b84b;background:rgba(232,184,75,.08)}
+#xsnow{position:fixed;inset:0;pointer-events:none;z-index:95;overflow:hidden}
+#xsnow i{position:absolute;top:-10px;border-radius:50%;background:#fff;animation:xfall linear infinite}
+@keyframes xfall{to{transform:translate3d(24px,105vh,0)}}
+.login-page{background-image:radial-gradient(ellipse at 30% 40%,rgba(200,50,60,.14),transparent 60%),radial-gradient(ellipse at 75% 70%,rgba(232,184,75,.1),transparent 60%)}
+.login-logo-icon{position:relative}
+.login-logo-icon .xhat{width:60px;top:-14px;right:-14px}
+#xbtn{position:fixed;left:10px;bottom:10px;z-index:96;width:34px;height:34px;border-radius:50%;border:1px solid var(--border2);background:var(--bg3);cursor:pointer;font-size:15px}
+#xbtn.off{opacity:.45}
+@media (prefers-reduced-motion:reduce){#xsnow{display:none}}
+}
+@media print{#xsnow,#xbtn,.xhat,.xban{display:none!important}}`;
+const svg=s=>`url("data:image/svg+xml,${encodeURIComponent(s)}")`;
+const cols=['#ff4d55','#ffd166','#4ade80','#60a5fa'];
+const lights=`<svg xmlns='http://www.w3.org/2000/svg' width='160' height='20'><path d='M0 2 Q20 12 40 2 T80 2 T120 2 T160 2' fill='none' stroke='#3d6b55' stroke-width='1.5'/>`+cols.map((c,i)=>`<circle cx='${20+i*40}' cy='11' r='7' fill='${c}' opacity='.22'/><rect x='${18+i*40}' y='5' width='4' height='3' fill='#2c4a3b'/><ellipse cx='${20+i*40}' cy='12' rx='3' ry='4.5' fill='${c}'/>`).join('')+`</svg>`;
+const cap=`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 18' preserveAspectRatio='none'><path d='M0 9 Q2 3 14 3 H186 Q198 3 200 9 Q190 12 182 8 Q176 17 168 9 Q150 6 135 10 Q128 15 120 9 Q95 6 70 10 Q62 18 54 9 Q35 6 22 11 Q10 13 0 9Z' fill='#eef6fb'/></svg>`;
+var s=document.createElement('style');s.textContent=css+`:root{--lights:${svg(lights)};--snowcap:${svg(cap)}}`;document.head.appendChild(s);
+const hat=`<svg class="xhat" viewBox="0 0 60 48"><path d="M8 38 C12 14 30 2 44 10 C52 15 54 24 53 30 C47 20 42 20 40 24 L46 38Z" fill="#d22f3a"/><rect x="4" y="35" width="47" height="10" rx="5" fill="#fff"/><circle cx="53" cy="32" r="6" fill="#fff"/></svg>`;
+var off=false;try{off=localStorage.getItem('crm_snow')==='off';}catch(e){}
+var snow=document.createElement('div');snow.id='xsnow';document.body.appendChild(snow);
+var btn=document.createElement('button');btn.id='xbtn';btn.type='button';btn.textContent='❄️';btn.title='تشغيل/إيقاف التلج';document.body.appendChild(btn);
+var drawn=null;
+function role(){try{return (JSON.parse(localStorage.getItem('crm_u'))||{}).role||'';}catch(e){return '';}}
+function draw(){
+  var n=off?0:(role()==='call_center'?12:45);
+  btn.classList.toggle('off',off);
+  if(n===drawn)return; drawn=n;
+  var h='';for(var i=0;i<n;i++){var z=2+(i*7%4),d=9+(i*13%10);h+='<i style="width:'+z+'px;height:'+z+'px;left:'+((i*37.7)%100)+'%;opacity:'+(.25+(i%5)*.1)+';animation-duration:'+d+'s;animation-delay:-'+((i*2.9)%d)+'s"></i>';}
+  snow.innerHTML=h;
+}
+btn.onclick=function(){off=!off;try{localStorage.setItem('crm_snow',off?'off':'on');}catch(e){}draw();};
+function deco(){
+  var l=document.querySelector('.sidebar-logo');
+  if(l&&!l.querySelector('.xhat')){l.querySelector('.logo-icon').style.position='relative';l.insertAdjacentHTML('beforeend',hat);l.insertAdjacentHTML('afterend','<div class="xban">🎅 كريسماس سعيد يا فريق ❄️</div>');}
+  var g=document.querySelector('.login-logo-icon');
+  if(g&&!g.querySelector('.xhat'))g.insertAdjacentHTML('beforeend',hat);
+  draw();
+}
+new MutationObserver(deco).observe(document.getElementById('root'),{childList:true,subtree:true});deco();
+})();
+</script>
+<!-- ═══ نهاية ثيم الكريسماس ═══ -->
 </body>
 </html>
