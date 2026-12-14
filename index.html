@@ -174,6 +174,9 @@ input[type="checkbox"]{width:15px;height:15px;accent-color:var(--accent);cursor:
 .refresh-btn .ri{display:inline-block;font-size:14px;line-height:1}
 .refresh-btn.busy .ri{animation:spin .8s linear infinite}
 @media (max-width:768px){.refresh-btn .rt{display:none}.refresh-btn{padding:0 10px}}
+.push-float{display:none}
+@media (max-width:768px){.push-top{display:none}.push-float{display:block;position:fixed;bottom:56px;left:12px;right:12px;z-index:97;padding:13px;border:0;border-radius:12px;background:#e8b84b;color:#1a1206;font:inherit;font-weight:800;font-size:14px;box-shadow:0 6px 20px rgba(0,0,0,.45);cursor:pointer}}
+@media print{.push-float{display:none}}
 @keyframes slideUp{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:translateY(0)}}
 @keyframes slideInLeft{from{opacity:0;transform:translateX(-20px)}to{opacity:1;transform:translateX(0)}}
 .login-page{min-height:100vh;display:flex;align-items:center;justify-content:center;background:var(--bg);background-image:radial-gradient(ellipse at 30% 50%,rgba(79,110,247,.08) 0%,transparent 60%)}
@@ -274,7 +277,7 @@ const { useState, useEffect, useRef, useCallback, useMemo } = React;
 /* ═══════════════════════════════════
    SUPABASE
 ═══════════════════════════════════ */
-const APP_VERSION = '2026.12.14-push';
+const APP_VERSION = '2026.12.14-push2';
 const SB_URL = 'https://iaazxlitrnvijamyvwvy.supabase.co';
 const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlhYXp4bGl0cm52aWphbXl2d3Z5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg0NDQwNDIsImV4cCI6MjA5NDAyMDA0Mn0.FY7NTmfPsMkBY2KXOV56eBq9HWpoOpIfXtw-YAPrxo4';
 let SESSION_TOKEN = localStorage.getItem('crm_t')||'';
@@ -3262,7 +3265,10 @@ const PushButton = () => {
       await savePush(); setOn(true); toast('تم تفعيل الإشعارات على الجهاز ده','success');
     }catch(e){toast(e.message,'error');}
   };
-  return <button className="btn btn-ghost btn-sm" onClick={enable} title="إشعارات الأوردرات">{on?'🔔 مفعّلة':'🔕 فعّل الإشعارات'}</button>;
+  return <>
+    <button className="btn btn-ghost btn-sm push-top" onClick={enable} title="إشعارات الأوردرات">{on?'🔔 مفعّلة':'🔕 فعّل الإشعارات'}</button>
+    {!on&&<button className="push-float" onClick={enable}>🔔 دوس هنا لتفعيل إشعارات الأوردرات</button>}
+  </>;
 };
 
 const Shell = ({user,onLogout}) => {
