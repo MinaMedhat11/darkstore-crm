@@ -277,7 +277,7 @@ const { useState, useEffect, useRef, useCallback, useMemo } = React;
 /* ═══════════════════════════════════
    SUPABASE
 ═══════════════════════════════════ */
-const APP_VERSION = '2026.12.14-diag';
+const APP_VERSION = '2026.12.14-telegram';
 const SB_URL = 'https://iaazxlitrnvijamyvwvy.supabase.co';
 const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlhYXp4bGl0cm52aWphbXl2d3Z5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg0NDQwNDIsImV4cCI6MjA5NDAyMDA0Mn0.FY7NTmfPsMkBY2KXOV56eBq9HWpoOpIfXtw-YAPrxo4';
 let SESSION_TOKEN = localStorage.getItem('crm_t')||'';
@@ -3276,6 +3276,13 @@ const pushDiag = e => {
 const PushButton = () => {
   const [on,setOn]=useState(false);
   const [diag,setDiag]=useState(null);
+  const [tg,setTg]=useState(null);
+  useEffect(()=>{
+    const load=()=>sb.rpc('app_telegram').then(r=>setTg(r.data||null));
+    const onShow=()=>{ if(!document.hidden) load(); };
+    load(); document.addEventListener('visibilitychange',onShow);
+    return()=>document.removeEventListener('visibilitychange',onShow);
+  },[]);
   useEffect(()=>{ if(PUSH_OK&&Notification.permission==='granted') savePush().then(()=>setOn(true)).catch(()=>{}); },[]);
   const enable=async()=>{
     setDiag(null);
@@ -3292,7 +3299,8 @@ const PushButton = () => {
       <div style={{fontSize:12,marginTop:8}}>صوّري الرسالة دي وابعتيها للمدير، ودوسي عليها عشان تقفل</div>
     </div>}
     <button className="btn btn-ghost btn-sm push-top" onClick={enable} title={on?'الإشعارات مفعّلة':'فعّل الإشعارات'}>{on?'🔔':'🔕'}<span className="pt-text">{on?' مفعّلة':' فعّل الإشعارات'}</span></button>
-    {!on&&<button className="push-float" onClick={enable}>🔔 دوس هنا لتفعيل إشعارات الأوردرات</button>}
+    {!on&&!tg?.linked&&<button className="push-float" onClick={enable}>🔔 دوس هنا لتفعيل إشعارات الأوردرات</button>}
+    {tg&&!tg.linked&&<a className="btn btn-ghost btn-sm" href={tg.url} target="_blank" rel="noopener" style={{textDecoration:'none',whiteSpace:'nowrap'}}>✈️ تليجرام</a>}
   </>;
 };
 
