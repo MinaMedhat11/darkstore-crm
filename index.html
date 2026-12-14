@@ -277,7 +277,7 @@ const { useState, useEffect, useRef, useCallback, useMemo } = React;
 /* ═══════════════════════════════════
    SUPABASE
 ═══════════════════════════════════ */
-const APP_VERSION = '2026.12.14-telegram';
+const APP_VERSION = '2026.12.14-noanswer';
 const SB_URL = 'https://iaazxlitrnvijamyvwvy.supabase.co';
 const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlhYXp4bGl0cm52aWphbXl2d3Z5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg0NDQwNDIsImV4cCI6MjA5NDAyMDA0Mn0.FY7NTmfPsMkBY2KXOV56eBq9HWpoOpIfXtw-YAPrxo4';
 let SESSION_TOKEN = localStorage.getItem('crm_t')||'';
@@ -650,7 +650,9 @@ const PresenceCard = ({me}) => {
 };
 const waText = name => `مساء الخير يا أ/ ${name}، مع حضرتك شركة Dark Store بنكلم حضرتك بخصوص أوردر مشد البطن، ممكن الوزن؟ و حضرتك عايزة اللون الأسود ولا البيج؟`;
 /* ═══ مؤجل (متابعة بميعاد) + أسباب الإلغاء + صفحات المتابعة والإلغاءات + أداء الكول سنتر ═══ */
-const CANCEL_REASONS = {wrong_number:'الرقم غلط',changed_mind:'غيّر رأيه',no_order:'الرقم صح وماطلبش حاجة',other:'سبب آخر'};
+const CANCEL_REASONS = {price:'السعر أو الشحن غالي',size:'قلقانة من المقاس',quality:'شاكة في الخامة أو النتيجة',not_now:'مش وقته دلوقتي / مسافرة',bought_elsewhere:'اشترت من مكان تاني',duplicate:'أوردر متكرر',wrong_number:'الرقم غلط',no_order:'الرقم صح وماطلبش حاجة',changed_mind:'غيّرت رأيها ومقالتش ليه',other:'سبب آخر'};
+// سؤال يتقال للعميلة قبل الإلغاء
+const CANCEL_TIPS = {price:'اسأليها: الفرق في المنتج ولا في الشحن؟ ووضحيلها هي هتستلم إيه بالظبط',size:'اسأليها عن وزنها ومقاسها ورشحيلها المقاس المناسب',quality:'اسأليها إيه اللي قلقها، وابعتيلها صور أو فيديو حقيقي للمنتج على الواتساب',not_now:'متلغيش: اعرضي تأجيل بميعاد محدد (زرار مؤجل)',bought_elsewhere:'اسأليها إيه اللي خلاها تختار المكان التاني، واكتبيه في الملاحظات',changed_mind:'اسأليها: إيه اللي قلقك؟ قبل ما تعرضي خصم'};
 const cancelLabel = o => !o||!o.cancel_reason ? 'غير محدد' : o.cancel_reason==='other' ? (o.cancel_note?`سبب آخر: ${o.cancel_note}`:'سبب آخر') : (CANCEL_REASONS[o.cancel_reason]||o.cancel_reason);
 // سبب عدم استلام أوردر التشييك (بيتسأل لما الكول سنتر تأكّد أوردر تشييك)
 const NR_REASONS = {courier_no_contact:'عدم تواصل المندوب',not_available:'عدم التواجد',wrong_size:'خطأ في المقاس',late:'تأخر الأوردر',other:'سبب آخر'};
@@ -693,6 +695,7 @@ const CancelFields = ({reason,note,setReason,setNote}) => <div>
       <input type="radio" name="cancel_reason" checked={reason===k} onChange={()=>setReason(k)}/>{v}
     </label>)}
   </div>
+  {CANCEL_TIPS[reason]&&<div style={{marginTop:8,background:'var(--yellow-bg)',border:'1px solid var(--yellow)',borderRadius:8,padding:'9px 11px',fontSize:12,color:'var(--text)'}}>💡 قبل ما تلغي: {CANCEL_TIPS[reason]}</div>}
   {reason==='other'&&<textarea className="input" rows={3} style={{marginTop:8}} placeholder="اكتب السبب..." value={note} onChange={e=>setNote(e.target.value)} autoFocus/>}
 </div>;
 
@@ -772,11 +775,22 @@ const ConfirmCheckModal = ({orders:list,user,onClose}) => {
   </Modal>;
 };
 
+// بعد "لم يرد": رسالة واتساب جاهزة بضغطة واحدة
+const NoAnswerWaModal = ({order:o,user,onClose}) => {
+  const raw=(o.customer_phone||'').replace(/\D/g,''); const intl=raw.startsWith('0')?'2'+raw:raw;
+  const text=`أهلاً يا أ/ ${o.customer_name||''}، مع حضرتك Dark Store 🌸\nحاولنا نكلم حضرتك عشان نأكد أوردر المشد ومعرفناش نوصلك.\nردي علينا برقم:\n1️⃣ أكدوا الأوردر\n2️⃣ عايزة أعدل المقاس أو اللون\n3️⃣ كلموني في ميعاد تاني (اكتبي الساعة)`;
+  return <Modal show={true} onClose={onClose} title={`💬 ابعتيلها واتساب — ${o.order_ref}`} size="sm"
+    footer={<><button className="btn btn-ghost" onClick={onClose}>مش دلوقتي</button><a href={`https://wa.me/${intl}?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer" onClick={()=>{logContact(o.id,'whatsapp',user);onClose();}} className="btn btn-sm" style={{background:'#25D366',color:'#fff',textDecoration:'none'}}>💬 ابعتي الرسالة</a></>}>
+    <div style={{whiteSpace:'pre-wrap',fontSize:13,color:'var(--text)',background:'var(--bg3)',borderRadius:8,padding:12}}>{text}</div>
+  </Modal>;
+};
+
 // تغيير حالة بنفس القواعد في أي صفحة: مؤجل بيفتح التقويم، وملغي بيطلب السبب
 const useStatusActions = (user,find,reload,afterModalDone) => {
   const [pp,setPP] = useState(null);
   const [cc,setCC] = useState(null);
   const [cf,setCF] = useState(null);
+  const [wa,setWA] = useState(null);
   const doStatus = async (id,status) => {
     const o=find(id); if(!o) return;
     if(status==='postponed'){setPP([o]);return;}
@@ -784,11 +798,13 @@ const useStatusActions = (user,find,reload,afterModalDone) => {
     if(status==='confirmed'&&o.is_check){setCF([o]);return;}
     const done=await applyStatus([o],status,null,user);
     if(done.length) toast(`تم التحديث إلى "${SL[status]}"`,'success');
+    if(done.length&&(status==='no_answer_1'||status==='no_answer_2')) setWA(o);
     reload();
   };
   const node = <>
     {pp&&<PostponeModal orders={pp} user={user} onClose={done=>{setPP(null);if(done&&afterModalDone)afterModalDone();reload();}}/>}
     {cc&&<CancelModal orders={cc} user={user} onClose={done=>{setCC(null);if(done&&afterModalDone)afterModalDone();reload();}}/>}
+    {wa&&<NoAnswerWaModal order={wa} user={user} onClose={()=>setWA(null)}/>}
     {cf&&<ConfirmCheckModal orders={cf} user={user} onClose={done=>{setCF(null);if(done&&afterModalDone)afterModalDone();reload();}}/>}
   </>;
   return {doStatus,node,openPostpone:o=>setPP([o]),openCancel:o=>setCC([o])};
@@ -957,7 +973,7 @@ const CancellationsPage = ({user}) => {
   const reasonKeys = [...Object.keys(CANCEL_REASONS),'none'];
   const cnt = k => rows.filter(o=>k==='none'?!o.cancel_reason:o.cancel_reason===k).length;
   const pct = n => total?(n/total*100).toFixed(1):'0.0';
-  const rColor = {wrong_number:'var(--orange)',changed_mind:'var(--blue)',no_order:'var(--purple)',other:'var(--yellow)',none:'var(--text3)'};
+  const rColor = {price:'var(--red)',size:'var(--blue)',quality:'var(--purple)',not_now:'var(--yellow)',bought_elsewhere:'var(--orange)',duplicate:'var(--text2)',wrong_number:'var(--orange)',changed_mind:'var(--blue)',no_order:'var(--purple)',other:'var(--yellow)',none:'var(--text3)'};
   const notes = {}; rows.filter(o=>o.cancel_reason==='other'&&o.cancel_note).forEach(o=>{notes[o.cancel_note]=(notes[o.cancel_note]||0)+1;});
   const noteList = Object.entries(notes).sort((a,b)=>b[1]-a[1]);
   const ps=DEFAULT_PS, paged = rows.slice((page-1)*ps,page*ps);
