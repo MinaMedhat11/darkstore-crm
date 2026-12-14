@@ -277,7 +277,7 @@ const { useState, useEffect, useRef, useCallback, useMemo } = React;
 /* ═══════════════════════════════════
    SUPABASE
 ═══════════════════════════════════ */
-const APP_VERSION = '2026.12.14-bell';
+const APP_VERSION = '2026.12.14-diag';
 const SB_URL = 'https://iaazxlitrnvijamyvwvy.supabase.co';
 const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlhYXp4bGl0cm52aWphbXl2d3Z5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg0NDQwNDIsImV4cCI6MjA5NDAyMDA0Mn0.FY7NTmfPsMkBY2KXOV56eBq9HWpoOpIfXtw-YAPrxo4';
 let SESSION_TOKEN = localStorage.getItem('crm_t')||'';
@@ -3258,17 +3258,39 @@ const removePush = async () => {
   const sub=await reg?.pushManager.getSubscription();
   if(sub) await sb.rpc('app_push_remove',{p_endpoint:sub.endpoint});
 };
+/* رسالة واضحة بالسبب الحقيقي وتفاصيل الجهاز عشان تتصور وتتبعت */
+const pushDiag = e => {
+  const ua=navigator.userAgent;
+  const ios=/iPhone|iPad|iPod/.test(ua), inApp=/; wv\)|FBAN|FBAV|Instagram/.test(ua);
+  let msg;
+  if(!PUSH_OK) msg = ios ? 'على الآيفون لازم تضيف التطبيق على الشاشة الرئيسية وتفتحه منها'
+    : inApp ? 'إنتي فاتحة من جوه تطبيق تاني (واتساب أو فيسبوك). انسخي اللينك وافتحيه في جوجل كروم'
+    : 'المتصفح ده مش بيدعم الإشعارات. حدّثي جوجل كروم أو جربي فايرفوكس';
+  else if(e&&/push service/i.test(e.message)) msg='الموبايل مش عارف يسجل في خدمة إشعارات جوجل';
+  else msg=e?e.message:'حصلت مشكلة';
+  const has=(k,v)=>k+':'+(v?'1':'0');
+  const info=[has('sw','serviceWorker' in navigator),has('push','PushManager' in window),has('notif','Notification' in window),
+    e?e.name+': '+e.message:'', ua].filter(Boolean).join(' | ');
+  return {msg,info};
+};
 const PushButton = () => {
   const [on,setOn]=useState(false);
+  const [diag,setDiag]=useState(null);
   useEffect(()=>{ if(PUSH_OK&&Notification.permission==='granted') savePush().then(()=>setOn(true)).catch(()=>{}); },[]);
   const enable=async()=>{
-    if(!PUSH_OK){toast('المتصفح ده مش بيدعم الإشعارات. على الآيفون ضيف التطبيق على الشاشة الرئيسية الأول','error');return;}
+    setDiag(null);
+    if(!PUSH_OK){setDiag(pushDiag());return;}
     try{
       if(await Notification.requestPermission()!=='granted'){toast('لازم توافق على الإشعارات من إعدادات المتصفح','error');return;}
       await savePush(); setOn(true); toast('تم تفعيل الإشعارات على الجهاز ده','success');
-    }catch(e){toast(e.message,'error');}
+    }catch(e){setDiag(pushDiag(e));}
   };
   return <>
+    {diag&&<div onClick={()=>setDiag(null)} style={{position:'fixed',left:12,right:12,top:70,zIndex:9999,background:'#3a1414',color:'#fff',border:'1px solid #c0392b',borderRadius:12,padding:14}}>
+      <div style={{fontWeight:700,marginBottom:8}}>{diag.msg}</div>
+      <div dir="ltr" style={{fontSize:11,opacity:.8,wordBreak:'break-word'}}>{diag.info}</div>
+      <div style={{fontSize:12,marginTop:8}}>صوّري الرسالة دي وابعتيها للمدير، ودوسي عليها عشان تقفل</div>
+    </div>}
     <button className="btn btn-ghost btn-sm push-top" onClick={enable} title={on?'الإشعارات مفعّلة':'فعّل الإشعارات'}>{on?'🔔':'🔕'}<span className="pt-text">{on?' مفعّلة':' فعّل الإشعارات'}</span></button>
     {!on&&<button className="push-float" onClick={enable}>🔔 دوس هنا لتفعيل إشعارات الأوردرات</button>}
   </>;
