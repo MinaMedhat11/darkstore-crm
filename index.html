@@ -277,7 +277,7 @@ const { useState, useEffect, useRef, useCallback, useMemo } = React;
 /* ═══════════════════════════════════
    SUPABASE
 ═══════════════════════════════════ */
-const APP_VERSION = '2026.12.14-push2';
+const APP_VERSION = '2026.12.14-push3';
 const SB_URL = 'https://iaazxlitrnvijamyvwvy.supabase.co';
 const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlhYXp4bGl0cm52aWphbXl2d3Z5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg0NDQwNDIsImV4cCI6MjA5NDAyMDA0Mn0.FY7NTmfPsMkBY2KXOV56eBq9HWpoOpIfXtw-YAPrxo4';
 let SESSION_TOKEN = localStorage.getItem('crm_t')||'';
@@ -3271,6 +3271,33 @@ const PushButton = () => {
   </>;
 };
 
+/* الضغط على الإشعار بيفتح الأوردر نفسه */
+const PushOrder = ({user}) => {
+  const [order,setOrder]=useState(null);
+  const [affs,setAffs]=useState([]);
+  const [users,setUsers]=useState([]);
+  const close=()=>{setOrder(null);window.dispatchEvent(new Event(REFRESH_EVT));};
+  const reload=async()=>{ if(order){const {data}=await sb.from('orders').select('*').eq('id',order.id).maybeSingle(); setOrder(o=>o?data:o);} window.dispatchEvent(new Event(REFRESH_EVT)); };
+  const {doStatus,node}=useStatusActions(user,()=>order,reload,()=>setOrder(null));
+  const open=async id=>{
+    const [o,a,u]=await Promise.all([sb.from('orders').select('*').eq('id',id).maybeSingle(),sb.from('affiliates').select('*'),sb.from('users').select(USER_COLS)]);
+    if(!o.data){toast('الأوردر مش موجود أو مش متوزع عليك','error');return;}
+    setAffs(a.data||[]);setUsers(u.data||[]);setOrder(o.data);
+  };
+  useEffect(()=>{
+    const url=new URL(location.href), first=url.searchParams.get('order');
+    if(first){url.searchParams.delete('order');history.replaceState(null,'',url);open(first);}
+    if(!('serviceWorker' in navigator)) return;
+    const onMsg=e=>{if(e.data&&e.data.type==='open-order')open(e.data.id);};
+    navigator.serviceWorker.addEventListener('message',onMsg);
+    return()=>navigator.serviceWorker.removeEventListener('message',onMsg);
+  },[]);
+  return <>
+    {order&&<DetailModal key={order.id} order={order} user={user} affs={affs} users={users} doStatus={doStatus} onClose={close}/>}
+    {node}
+  </>;
+};
+
 const Shell = ({user,onLogout}) => {
   const {canInstall,install}=useInstall();
   const [page,setPage]=useState(user.role==='call_center'?'orders':user.role==='shipping'?'shipping':'dashboard');
@@ -3348,6 +3375,7 @@ const Shell = ({user,onLogout}) => {
         <span className="badge" style={{background:`${rc[user.role]}20`,color:rc[user.role]}}>{RL[user.role]}</span>
       </div>
       {pages[page]}
+      <PushOrder user={user}/>
     </main>
   </div>;
 };
