@@ -175,7 +175,7 @@ input[type="checkbox"]{width:15px;height:15px;accent-color:var(--accent);cursor:
 .refresh-btn.busy .ri{animation:spin .8s linear infinite}
 @media (max-width:768px){.refresh-btn .rt{display:none}.refresh-btn{padding:0 10px}}
 .push-float{display:none}
-@media (max-width:768px){.push-top{display:none}.push-float{display:block;position:fixed;bottom:56px;left:12px;right:12px;z-index:97;padding:13px;border:0;border-radius:12px;background:#e8b84b;color:#1a1206;font:inherit;font-weight:800;font-size:14px;box-shadow:0 6px 20px rgba(0,0,0,.45);cursor:pointer}}
+@media (max-width:768px){.push-top{flex-shrink:0}.push-top .pt-text{display:none}.topbar .hello{display:none}.push-float{display:block;position:fixed;bottom:56px;left:12px;right:12px;z-index:97;padding:13px;border:0;border-radius:12px;background:#e8b84b;color:#1a1206;font:inherit;font-weight:800;font-size:14px;box-shadow:0 6px 20px rgba(0,0,0,.45);cursor:pointer}}
 @media print{.push-float{display:none}}
 @keyframes slideUp{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:translateY(0)}}
 @keyframes slideInLeft{from{opacity:0;transform:translateX(-20px)}to{opacity:1;transform:translateX(0)}}
@@ -277,7 +277,7 @@ const { useState, useEffect, useRef, useCallback, useMemo } = React;
 /* ═══════════════════════════════════
    SUPABASE
 ═══════════════════════════════════ */
-const APP_VERSION = '2026.12.14-followup';
+const APP_VERSION = '2026.12.14-bell';
 const SB_URL = 'https://iaazxlitrnvijamyvwvy.supabase.co';
 const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlhYXp4bGl0cm52aWphbXl2d3Z5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg0NDQwNDIsImV4cCI6MjA5NDAyMDA0Mn0.FY7NTmfPsMkBY2KXOV56eBq9HWpoOpIfXtw-YAPrxo4';
 let SESSION_TOKEN = localStorage.getItem('crm_t')||'';
@@ -3269,7 +3269,7 @@ const PushButton = () => {
     }catch(e){toast(e.message,'error');}
   };
   return <>
-    <button className="btn btn-ghost btn-sm push-top" onClick={enable} title="إشعارات الأوردرات">{on?'🔔 مفعّلة':'🔕 فعّل الإشعارات'}</button>
+    <button className="btn btn-ghost btn-sm push-top" onClick={enable} title={on?'الإشعارات مفعّلة':'فعّل الإشعارات'}>{on?'🔔':'🔕'}<span className="pt-text">{on?' مفعّلة':' فعّل الإشعارات'}</span></button>
     {!on&&<button className="push-float" onClick={enable}>🔔 دوس هنا لتفعيل إشعارات الأوردرات</button>}
   </>;
 };
@@ -3374,7 +3374,7 @@ const Shell = ({user,onLogout}) => {
         <div className="topbar-title">{titles[page]}</div>
         {user.role!=='shipping'&&<PushButton/>}
         <button className={`refresh-btn ${refreshing?'busy':''}`} onClick={doRefresh} disabled={refreshing} title="تحديث البيانات من غير ريفريش للصفحة"><span className="ri">🔄</span><span className="rt">{refreshing?'بيحدّث...':'تحديث'}</span></button>
-        <span style={{fontSize:11,color:'var(--text3)'}}>مرحباً، <span style={{color:'var(--text2)',fontWeight:600}}>{user.name}</span></span>
+        <span className="hello" style={{fontSize:11,color:'var(--text3)'}}>مرحباً، <span style={{color:'var(--text2)',fontWeight:600}}>{user.name}</span></span>
         <span className="badge" style={{background:`${rc[user.role]}20`,color:rc[user.role]}}>{RL[user.role]}</span>
       </div>
       {pages[page]}
