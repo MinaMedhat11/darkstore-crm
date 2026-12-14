@@ -274,7 +274,7 @@ const { useState, useEffect, useRef, useCallback, useMemo } = React;
 /* ═══════════════════════════════════
    SUPABASE
 ═══════════════════════════════════ */
-const APP_VERSION = '2026.12.14-xmas2';
+const APP_VERSION = '2026.12.14-push';
 const SB_URL = 'https://iaazxlitrnvijamyvwvy.supabase.co';
 const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlhYXp4bGl0cm52aWphbXl2d3Z5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg0NDQwNDIsImV4cCI6MjA5NDAyMDA0Mn0.FY7NTmfPsMkBY2KXOV56eBq9HWpoOpIfXtw-YAPrxo4';
 let SESSION_TOKEN = localStorage.getItem('crm_t')||'';
@@ -2150,6 +2150,10 @@ const ImportModal = ({user,affs,onClose,asCheck}) => {
       const chk=await existingRefs(sheetRefs);
       if(chk.error){toast('تعذر فحص الأوردرات الموجودة: '+chk.error.message,'error');return;}
       const exist=chk.found, seen=new Set();
+      // أوردرات دخلت لوحدها من إيزي أوردرز آخر 7 أيام: ما تتستوردش تاني
+      const live=await sb.from('orders').select('customer_phone').eq('intake','easyorders').gte('created_at',new Date(Date.now()-7*86400000).toISOString()).limit(1000);
+      if(live.error){toast('تعذر فحص أوردرات إيزي أوردرز: '+live.error.message,'error');return;}
+      const livePhones=new Set((live.data||[]).map(o=>normPhone(o.customer_phone)).filter(Boolean));
       const ers=[],valid=[];
       data.forEach((row,i)=>{
         const m={};
@@ -2161,6 +2165,7 @@ const ImportModal = ({user,affs,onClose,asCheck}) => {
         if(!name){ers.push(`صف ${i+2}: اسم العميل مفقود`);return;}
         if(exist.has(ref2)){ers.push(`صف ${i+2}: ${ref2} موجود مسبقاً`);return;}
         if(seen.has(ref2)){ers.push(`صف ${i+2}: ${ref2} مكرر داخل الملف (اتاخد أول صف بس)`);return;}
+        if(!asCheck&&livePhones.has(normPhone(m.customer_phone))){ers.push(`صف ${i+2}: ${name} دخل بالفعل من إيزي أوردرز (نفس الموبايل)`);return;}
         seen.add(ref2);
         let ca=now();
         if(m.created_at){const n=parseFloat(m.created_at);if(!isNaN(n)&&n>40000)ca=new Date((n-25569)*86400*1000).toISOString();}
@@ -3230,6 +3235,36 @@ const ReviewPage = ({user}) => {
   </div>;
 };
 
+/* ═══ إشعارات الموبايل (Web Push) ═══ */
+const PUSH_OK = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const b64ToBytes = s => Uint8Array.from(atob((s+'==='.slice((s.length+3)%4)).replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+const savePush = async () => {
+  const {data:key,error}=await sb.rpc('app_push_key');
+  if(error||!key) throw new Error('الإشعارات لسه مش جاهزة على السيرفر');
+  const reg=await navigator.serviceWorker.ready;
+  const sub=await reg.pushManager.getSubscription()||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64ToBytes(key)});
+  const res=await sb.rpc('app_push_save',{p_sub:sub.toJSON()});
+  if(res.error||!res.data) throw new Error('تعذر حفظ الإشعارات');
+};
+const removePush = async () => {
+  if(!PUSH_OK) return;
+  const reg=await navigator.serviceWorker.getRegistration();
+  const sub=await reg?.pushManager.getSubscription();
+  if(sub) await sb.rpc('app_push_remove',{p_endpoint:sub.endpoint});
+};
+const PushButton = () => {
+  const [on,setOn]=useState(false);
+  useEffect(()=>{ if(PUSH_OK&&Notification.permission==='granted') savePush().then(()=>setOn(true)).catch(()=>{}); },[]);
+  const enable=async()=>{
+    if(!PUSH_OK){toast('المتصفح ده مش بيدعم الإشعارات. على الآيفون ضيف التطبيق على الشاشة الرئيسية الأول','error');return;}
+    try{
+      if(await Notification.requestPermission()!=='granted'){toast('لازم توافق على الإشعارات من إعدادات المتصفح','error');return;}
+      await savePush(); setOn(true); toast('تم تفعيل الإشعارات على الجهاز ده','success');
+    }catch(e){toast(e.message,'error');}
+  };
+  return <button className="btn btn-ghost btn-sm" onClick={enable} title="إشعارات الأوردرات">{on?'🔔 مفعّلة':'🔕 فعّل الإشعارات'}</button>;
+};
+
 const Shell = ({user,onLogout}) => {
   const {canInstall,install}=useInstall();
   const [page,setPage]=useState(user.role==='call_center'?'orders':user.role==='shipping'?'shipping':'dashboard');
@@ -3301,6 +3336,7 @@ const Shell = ({user,onLogout}) => {
       <div className="topbar">
         <button className="menu-btn" onClick={()=>setSideOpen(s=>!s)}>☰</button>
         <div className="topbar-title">{titles[page]}</div>
+        {user.role!=='shipping'&&<PushButton/>}
         <button className={`refresh-btn ${refreshing?'busy':''}`} onClick={doRefresh} disabled={refreshing} title="تحديث البيانات من غير ريفريش للصفحة"><span className="ri">🔄</span><span className="rt">{refreshing?'بيحدّث...':'تحديث'}</span></button>
         <span style={{fontSize:11,color:'var(--text3)'}}>مرحباً، <span style={{color:'var(--text2)',fontWeight:600}}>{user.name}</span></span>
         <span className="badge" style={{background:`${rc[user.role]}20`,color:rc[user.role]}}>{RL[user.role]}</span>
@@ -3331,7 +3367,7 @@ const App = () => {
   },[]);
 
   const login=u=>{localStorage.setItem('crm_u',JSON.stringify(u));setUser(u);};
-  const logout=async()=>{try{await sb.rpc('app_logout');}catch{} setToken('');localStorage.removeItem('crm_u');setUser(null);};
+  const logout=async()=>{try{await removePush();}catch{} try{await sb.rpc('app_logout');}catch{} setToken('');localStorage.removeItem('crm_u');setUser(null);};
 
   if(checking) return <div className="loading-screen"><Spin/><span style={{color:'var(--text3)'}}>جاري التحميل...</span></div>;
   if(!user) return <Login onLogin={login}/>;

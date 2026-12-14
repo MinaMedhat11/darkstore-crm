@@ -2,7 +2,7 @@
    - ملفات التطبيق (HTML وغيره): من النت الأول، ومن الكاش لو مفيش نت  => أي نسخة جديدة بتظهر فورًا
    - مكتبات CDN (React/Babel/XLSX/Supabase): من الكاش وبتتحدّث في الخلفية => فتح أسرع
    - Supabase (البيانات): دايمًا من النت ومبنخزنش منها أي حاجة */
-const VERSION = 'dark-store-crm-v1';
+const VERSION = 'dark-store-crm-v2';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 const CDN_HOSTS = ['cdnjs.cloudflare.com', 'cdn.jsdelivr.net'];
 
@@ -16,6 +16,18 @@ self.addEventListener('activate', e => {
       .then(keys => Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
+});
+
+self.addEventListener('push', e => {
+  let d = {};
+  try { d = e.data.json(); } catch (x) {}
+  e.waitUntil(self.registration.showNotification(d.title || 'Dark Store', { body: d.body || '', icon: 'icon-192.png', badge: 'icon-192.png', dir: 'rtl', lang: 'ar', vibrate: [200, 100, 200] }));
+});
+
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+    .then(list => list.length ? list[0].focus() : self.clients.openWindow('./')));
 });
 
 self.addEventListener('fetch', e => {
