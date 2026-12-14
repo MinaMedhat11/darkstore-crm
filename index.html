@@ -277,7 +277,7 @@ const { useState, useEffect, useRef, useCallback, useMemo } = React;
 /* ═══════════════════════════════════
    SUPABASE
 ═══════════════════════════════════ */
-const APP_VERSION = '2026.12.14-push4';
+const APP_VERSION = '2026.12.14-followup';
 const SB_URL = 'https://iaazxlitrnvijamyvwvy.supabase.co';
 const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlhYXp4bGl0cm52aWphbXl2d3Z5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg0NDQwNDIsImV4cCI6MjA5NDAyMDA0Mn0.FY7NTmfPsMkBY2KXOV56eBq9HWpoOpIfXtw-YAPrxo4';
 let SESSION_TOKEN = localStorage.getItem('crm_t')||'';
@@ -368,6 +368,8 @@ const buildDupMap = rows => {
 };
 // زرار "تحديث" اللي فوق: بيبعت حدث crm-refresh وكل صفحة بتعيد تحميل بياناتها من غير ريفريش للموقع
 const REFRESH_EVT='crm-refresh';
+// الأوردر المحوّل بيظهر للكول سنتر كأنه جديد (التاريخ = وقت التحويل). للعرض بس، ومبيتحفظش.
+const asSeen = (o,user) => o&&user.role==='call_center'&&o.handed_at?{...o,created_at:o.handed_at}:o;
 const useAutoRefresh = fn => {
   const ref=useRef(fn); ref.current=fn;
   useEffect(()=>{const f=()=>{try{ref.current&&ref.current();}catch(_){}}; window.addEventListener(REFRESH_EVT,f); return()=>window.removeEventListener(REFRESH_EVT,f);},[]);
@@ -845,7 +847,7 @@ const FollowUpsPage = ({user}) => {
   const load = useCallback(async()=>{
     const rows=await fetchAllRows(()=>sb.from('orders').select('*').eq('status','postponed').order('follow_up_at',{ascending:true,nullsFirst:true}).order('id'));
     const [a,u]=await Promise.all([sb.from('affiliates').select('*'),sb.from('users').select(USER_COLS)]);
-    setOrders(rows); setAffs(a.data||[]); setUsers(u.data||[]); setLoading(false);
+    setOrders(rows.map(x=>asSeen(x,user))); setAffs(a.data||[]); setUsers(u.data||[]); setLoading(false);
   },[]);
   useEffect(()=>{load();},[load]);
   useAutoRefresh(load);
@@ -1614,7 +1616,7 @@ const OrdersPage = ({user,checkMode}) => {
       fetchAllRows(()=>{let q=user.role==='call_center'?sb.from('orders').select('*').eq('assigned_to',user.id):sb.from('orders').select('*'); if(checkMode) q=q.eq('is_check',true); return q.order('created_at',{ascending:false}).order('id');},{silent:!!checkMode,nullOnError:!!checkMode}),
     ]);
     if(checkMode&&o===null) toast('صفحة التشييكات محتاجة تحديث الداتابيز (check-migration.sql)','error');
-    setAffs(a.data||[]); setUsers(u.data||[]); setOrders(o||[]); setLoading(false);
+    setAffs(a.data||[]); setUsers(u.data||[]); setOrders((o||[]).map(x=>asSeen(x,user)).sort((x,y)=>String(y.created_at).localeCompare(String(x.created_at)))); setLoading(false);
     // الأوردرات اللي اتضغط لها على زرار الواتساب (للأدمن بس)
     if(user.role==='admin'){
       const m={}; let i=0, ok=true;
@@ -1930,7 +1932,7 @@ const DetailModal = ({order,user,affs,users,doStatus,onEdit,onPrint,onClose,dups
   const au = users.find(u=>u.id===order.assigned_to);
 
   useEffect(()=>{
-    sb.from('order_notes').select('*').eq('order_id',order.id).order('created_at').then(({data})=>setNotes(data||[]));
+    sb.from('order_notes').select('*').eq('order_id',order.id).order('created_at').then(({data})=>setNotes((data||[]).filter(n=>!(user.role==='call_center'&&order.handed_at&&n.created_at<order.handed_at))));
   },[order.id]);
 
   const [events,setEvents] = useState(null);   // null = تحميل | false = مش مفعّل
@@ -2056,6 +2058,7 @@ const EditModal = ({order,user,affs,onClose}) => {
 
   const save = async () => {
     const p={...f};
+    delete p.created_at; delete p.handed_at;
     if(p.status==='postponed'){ if(!fu){toast('اختر ميعاد المتابعة','error');return;} p.follow_up_at=new Date(fu).toISOString(); }
     if(p.status==='cancelled'){ if(!p.cancel_reason){toast('اختر سبب الإلغاء','error');return;} if(p.cancel_reason==='other'&&!(p.cancel_note||'').trim()){toast('اكتب السبب','error');return;} }
     if(order.is_check&&p.status==='confirmed'&&order.status!=='confirmed'){ if(nrBad(p.nr_reason,p.nr_note)){toast(p.nr_reason==='other'?'اكتب سبب عدم الاستلام':'اختر سبب عدم الاستلام','error');return;} if(p.nr_reason!=='other') p.nr_note=null; }
@@ -3277,12 +3280,12 @@ const PushOrder = ({user}) => {
   const [affs,setAffs]=useState([]);
   const [users,setUsers]=useState([]);
   const close=()=>{setOrder(null);window.dispatchEvent(new Event(REFRESH_EVT));};
-  const reload=async()=>{ if(order){const {data}=await sb.from('orders').select('*').eq('id',order.id).maybeSingle(); setOrder(o=>o?data:o);} window.dispatchEvent(new Event(REFRESH_EVT)); };
+  const reload=async()=>{ if(order){const {data}=await sb.from('orders').select('*').eq('id',order.id).maybeSingle(); setOrder(o=>o?asSeen(data,user):o);} window.dispatchEvent(new Event(REFRESH_EVT)); };
   const {doStatus,node}=useStatusActions(user,()=>order,reload,()=>setOrder(null));
   const open=async id=>{
     const [o,a,u]=await Promise.all([sb.from('orders').select('*').eq('id',id).maybeSingle(),sb.from('affiliates').select('*'),sb.from('users').select(USER_COLS)]);
     if(!o.data){toast('الأوردر مش موجود أو مش متوزع عليك','error');return;}
-    setAffs(a.data||[]);setUsers(u.data||[]);setOrder(o.data);
+    setAffs(a.data||[]);setUsers(u.data||[]);setOrder(asSeen(o.data,user));
   };
   useEffect(()=>{
     const url=new URL(location.href), first=url.searchParams.get('order');
