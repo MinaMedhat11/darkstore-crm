@@ -277,7 +277,7 @@ const { useState, useEffect, useRef, useCallback, useMemo } = React;
 /* ═══════════════════════════════════
    SUPABASE
 ═══════════════════════════════════ */
-const APP_VERSION = '2026.12.14-noanswer';
+const APP_VERSION = '2026.12.14-watext';
 const SB_URL = 'https://iaazxlitrnvijamyvwvy.supabase.co';
 const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlhYXp4bGl0cm52aWphbXl2d3Z5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg0NDQwNDIsImV4cCI6MjA5NDAyMDA0Mn0.FY7NTmfPsMkBY2KXOV56eBq9HWpoOpIfXtw-YAPrxo4';
 let SESSION_TOKEN = localStorage.getItem('crm_t')||'';
@@ -778,7 +778,7 @@ const ConfirmCheckModal = ({orders:list,user,onClose}) => {
 // بعد "لم يرد": رسالة واتساب جاهزة بضغطة واحدة
 const NoAnswerWaModal = ({order:o,user,onClose}) => {
   const raw=(o.customer_phone||'').replace(/\D/g,''); const intl=raw.startsWith('0')?'2'+raw:raw;
-  const text=`أهلاً يا أ/ ${o.customer_name||''}، مع حضرتك Dark Store 🌸\nحاولنا نكلم حضرتك عشان نأكد أوردر المشد ومعرفناش نوصلك.\nردي علينا برقم:\n1️⃣ أكدوا الأوردر\n2️⃣ عايزة أعدل المقاس أو اللون\n3️⃣ كلموني في ميعاد تاني (اكتبي الساعة)`;
+  const text=`أهلاً يا أ/ ${o.customer_name||''}، مع حضرتك Dark Store 🌸\nحاولنا نكلم حضرتك عشان نأكد أوردر المشد ومعرفناش نوصلك.\nاستأذنك تبعتيلي الوزن، و حضرتك عايزة اللون الأسود ولا البيچ؟`;
   return <Modal show={true} onClose={onClose} title={`💬 ابعتيلها واتساب — ${o.order_ref}`} size="sm"
     footer={<><button className="btn btn-ghost" onClick={onClose}>مش دلوقتي</button><a href={`https://wa.me/${intl}?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer" onClick={()=>{logContact(o.id,'whatsapp',user);onClose();}} className="btn btn-sm" style={{background:'#25D366',color:'#fff',textDecoration:'none'}}>💬 ابعتي الرسالة</a></>}>
     <div style={{whiteSpace:'pre-wrap',fontSize:13,color:'var(--text)',background:'var(--bg3)',borderRadius:8,padding:12}}>{text}</div>
