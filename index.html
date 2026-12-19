@@ -277,7 +277,7 @@ const { useState, useEffect, useRef, useCallback, useMemo } = React;
 /* ═══════════════════════════════════
    SUPABASE
 ═══════════════════════════════════ */
-const APP_VERSION = '2026.12.19-forcewa';
+const APP_VERSION = '2026.12.19-activity';
 const SB_URL = 'https://iaazxlitrnvijamyvwvy.supabase.co';
 const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlhYXp4bGl0cm52aWphbXl2d3Z5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg0NDQwNDIsImV4cCI6MjA5NDAyMDA0Mn0.FY7NTmfPsMkBY2KXOV56eBq9HWpoOpIfXtw-YAPrxo4';
 let SESSION_TOKEN = localStorage.getItem('crm_t')||'';
@@ -778,20 +778,11 @@ const ConfirmCheckModal = ({orders:list,user,onClose}) => {
 };
 
 // بعد "لم يرد": رسالة واتساب جاهزة بضغطة واحدة
-const NoAnswerWaModal = ({order:o,status,user,onClose,onApply}) => {
-  const [busy,setBusy]=useState(false);
+const NoAnswerWaModal = ({order:o,user,onClose}) => {
   const raw=(o.customer_phone||'').replace(/\D/g,''); const intl=raw.startsWith('0')?'2'+raw:raw;
   const text=`أهلاً يا أ/ ${o.customer_name||''}، مع حضرتك Dark Store 🌸\nحاولنا نكلم حضرتك عشان نأكد أوردر المشد ومعرفناش نوصلك.\nاستأذنك تبعتيلي الوزن، و حضرتك عايزة اللون الأسود ولا البيچ؟`;
-  const sent=async()=>{ logContact(o.id,'whatsapp',user); setBusy(true); await onApply(); onClose(); };
-  const noWa=async()=>{
-    if(!confirm('تأكدي إن الرقم ده مفيهوش واتساب فعلاً. الإجراء ده بيتسجل عند الإدارة.')) return;
-    setBusy(true);
-    await sb.from('order_notes').insert({id:uid(),order_id:o.id,user_id:user.id,user_name:user.name,note:'🚫 ما اتبعتش واتساب: الرقم مفيهوش واتساب',created_at:now()});
-    await onApply(); onClose();
-  };
-  return <Modal show={true} onClose={onClose} title={`💬 ابعتي واتساب الأول — ${o.order_ref}`} size="sm"
-    footer={<><button className="btn btn-ghost" onClick={onClose} disabled={busy}>رجوع</button><button className="btn btn-ghost" onClick={noWa} disabled={busy}>الرقم مفيهوش واتساب</button><a href={`https://wa.me/${intl}?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer" onClick={sent} className="btn btn-sm" style={{background:'#25D366',color:'#fff',textDecoration:'none',pointerEvents:busy?'none':'auto'}}>💬 ابعتي الرسالة وسجّلي {SL[status]}</a></>}>
-    <div style={{fontSize:12,color:'var(--yellow)',marginBottom:8}}>لازم تبعتي واتساب للعميلة قبل ما تسجّلي "{SL[status]}".</div>
+  return <Modal show={true} onClose={onClose} title={`💬 ابعتيلها واتساب — ${o.order_ref}`} size="sm"
+    footer={<><button className="btn btn-ghost" onClick={onClose}>مش دلوقتي</button><a href={`https://wa.me/${intl}?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer" onClick={()=>{logContact(o.id,'whatsapp',user);onClose();}} className="btn btn-sm" style={{background:'#25D366',color:'#fff',textDecoration:'none'}}>💬 ابعتي الرسالة</a></>}>
     <div style={{whiteSpace:'pre-wrap',fontSize:13,color:'var(--text)',background:'var(--bg3)',borderRadius:8,padding:12}}>{text}</div>
   </Modal>;
 };
@@ -802,27 +793,20 @@ const useStatusActions = (user,find,reload,afterModalDone) => {
   const [cc,setCC] = useState(null);
   const [cf,setCF] = useState(null);
   const [wa,setWA] = useState(null);
-  const commit = async (o,status) => {
-    const done=await applyStatus([o],status,null,user);
-    if(done.length) toast(`تم التحديث إلى "${SL[status]}"`,'success');
-    reload();
-  };
   const doStatus = async (id,status) => {
     const o=find(id); if(!o) return;
     if(status==='postponed'){setPP([o]);return;}
     if(status==='cancelled'){setCC([o]);return;}
     if(status==='confirmed'&&o.is_check){setCF([o]);return;}
-    if(status==='no_answer_1'||status==='no_answer_2'){
-      let sentRecently=false;
-      try{ const since=new Date(Date.now()-6*3600e3).toISOString(); const {data}=await sb.from('order_events').select('id').eq('order_id',o.id).eq('type','whatsapp').gte('created_at',since).limit(1); sentRecently=!!(data&&data.length); }catch{}
-      if(!sentRecently && user.role==='call_center'){setWA({o,status});return;}
-    }
-    await commit(o,status);
+    const done=await applyStatus([o],status,null,user);
+    if(done.length) toast(`تم التحديث إلى "${SL[status]}"`,'success');
+    if(done.length&&(status==='no_answer_1'||status==='no_answer_2')) setWA(o);
+    reload();
   };
   const node = <>
     {pp&&<PostponeModal orders={pp} user={user} onClose={done=>{setPP(null);if(done&&afterModalDone)afterModalDone();reload();}}/>}
     {cc&&<CancelModal orders={cc} user={user} onClose={done=>{setCC(null);if(done&&afterModalDone)afterModalDone();reload();}}/>}
-    {wa&&<NoAnswerWaModal order={wa.o} status={wa.status} user={user} onClose={()=>setWA(null)} onApply={()=>commit(wa.o,wa.status)}/>}
+    {wa&&<NoAnswerWaModal order={wa} user={user} onClose={()=>setWA(null)}/>}
     {cf&&<ConfirmCheckModal orders={cf} user={user} onClose={done=>{setCF(null);if(done&&afterModalDone)afterModalDone();reload();}}/>}
   </>;
   return {doStatus,node,openPostpone:o=>setPP([o]),openCancel:o=>setCC([o])};
