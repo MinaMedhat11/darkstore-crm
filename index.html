@@ -277,7 +277,7 @@ const { useState, useEffect, useRef, useCallback, useMemo } = React;
 /* ═══════════════════════════════════
    SUPABASE
 ═══════════════════════════════════ */
-const APP_VERSION = '2026.12.14-watext';
+const APP_VERSION = '2026.12.19-activity';
 const SB_URL = 'https://iaazxlitrnvijamyvwvy.supabase.co';
 const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlhYXp4bGl0cm52aWphbXl2d3Z5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg0NDQwNDIsImV4cCI6MjA5NDAyMDA0Mn0.FY7NTmfPsMkBY2KXOV56eBq9HWpoOpIfXtw-YAPrxo4';
 let SESSION_TOKEN = localStorage.getItem('crm_t')||'';
@@ -580,6 +580,7 @@ const PRESENCE = {
 };
 const presenceState = p => !p.active?'disabled':(p.since_active!=null&&p.since_active<=120)?'online':(p.since_seen!=null&&p.since_seen<=180)?'idle':'offline';
 const ago = sec => { if(sec==null) return 'لم يدخل بعد'; if(sec<60) return 'من لحظات'; const m=Math.floor(sec/60); if(m<60) return `من ${m} دقيقة`; const h=Math.floor(m/60); if(h<24) return `من ${h} ساعة`; return `من ${Math.floor(h/24)} يوم`; };
+const fmtDur = sec => { sec=sec||0; const m=Math.round(sec/60); if(m<1) return '0 د'; if(m<60) return `${m} د`; const h=Math.floor(m/60), r=m%60; return r?`${h} س ${r} د`:`${h} س`; };
 const usePresenceBeat = (pageRef,onExpired) => {
   useEffect(()=>{
     let lastInput=Date.now(), alive=true;
@@ -642,10 +643,11 @@ const PresenceCard = ({me}) => {
             <div style={{fontSize:12,fontWeight:700,color:'var(--text)'}}>{r.name}{me&&r.user_id===me.id&&<span style={{color:'var(--text3)',fontWeight:400}}> (أنت)</span>} <span style={{fontSize:10,color:'var(--text3)',fontWeight:400}}>· {RL[r.role]}</span></div>
             <div style={{fontSize:11,color:st.color,marginTop:2}}>{st.icon} {st.label}</div>
             <div style={{fontSize:10,color:'var(--text3)',marginTop:1,overflowWrap:'anywhere'}}>{line}</div>
+            {r.active_today!=null&&<div style={{fontSize:10,color:'var(--text2)',marginTop:3,lineHeight:1.6}}>⏱ النهارده: <b>{fmtDur(r.active_today)}</b> شغّال · {fmtDur(r.open_today)} فاتح<br/>أمبارح: <b>{fmtDur(r.active_yday)}</b> شغّال · {fmtDur(r.open_yday)} فاتح</div>}
           </div>
         </div>;})}
     </div>}
-    <div style={{fontSize:10,color:'var(--text3)',marginTop:10,lineHeight:1.7}}>"نشط الآن" = بيتفاعل مع التطبيق في آخر دقيقتين. "خامل" = الصفحة مفتوحة بس من غير تفاعل أو في الخلفية. الموبايل بيوقف الصفحات المقفولة فبيظهر غير متصل.</div>
+    <div style={{fontSize:10,color:'var(--text3)',marginTop:10,lineHeight:1.7}}>"شغّال" = وقت التفاعل الفعلي، و"فاتح" = وقت ما الصفحة كانت مفتوحة (حتى لو من غير تفاعل). العدّاد بدأ من أول ما اتفعّل ومفيش بيانات قبله. "نشط الآن" = بيتفاعل مع التطبيق في آخر دقيقتين. "خامل" = الصفحة مفتوحة بس من غير تفاعل أو في الخلفية. الموبايل بيوقف الصفحات المقفولة فبيظهر غير متصل.</div>
   </div>;
 };
 const waText = name => `مساء الخير يا أ/ ${name}، مع حضرتك شركة Dark Store بنكلم حضرتك بخصوص أوردر مشد البطن، ممكن الوزن؟ و حضرتك عايزة اللون الأسود ولا البيج؟`;
@@ -3051,27 +3053,49 @@ const UserAddModal = ({onClose,onSave}) => {
 /* ═══════════════════════════════════
    AUDIT PAGE
 ═══════════════════════════════════ */
+const ACT_KINDS = {all:'كل الأنواع',audit:'📝 إجراءات',call:'📞 اتصال',whatsapp:'💬 واتساب',note:'🗒️ ملاحظات',login:'🔑 دخول',auto:'🤖 توزيع تلقائي',push:'🔔 إشعارات'};
+const ACT_ICON = {audit:'📝',call:'📞',whatsapp:'💬',note:'🗒️',login:'🔑',auto:'🤖',push:'🔔'};
 const AuditPage = () => {
   const [logs,setLogs]=useState([]);
   const [loading,setLoading]=useState(true);
   const [page,setPage]=useState(1);
   const [err,setErr]=useState('');
+  const [days,setDays]=useState(3);
+  const [fUser,setFUser]=useState('');
+  const [fKind,setFKind]=useState('all');
   const rk=useRefreshKey();
-  useEffect(()=>{sb.from('audit_logs').select('*').order('created_at',{ascending:false}).limit(500).then(({data,error})=>{setErr(error?error.message:'');setLogs(data||[]);setLoading(false);});},[rk]);
-  const paged=logs.slice((page-1)*DEFAULT_PS,page*DEFAULT_PS);
+  useEffect(()=>{
+    setLoading(true);
+    sb.rpc('app_activity',{p_days:days}).then(async({data,error})=>{
+      if(error){ // لو الدالة لسه مش موجودة: السجل القديم
+        const r=await sb.from('audit_logs').select('*').order('created_at',{ascending:false}).limit(500);
+        setErr(r.error?r.error.message:''); setLogs((r.data||[]).map(l=>({...l,at:l.created_at,kind:'audit'})));
+      } else { setErr(''); setLogs(data||[]); }
+      setLoading(false);
+    });
+  },[rk,days]);
+  useEffect(()=>setPage(1),[fUser,fKind,days]);
+  const names=[...new Map(logs.filter(l=>l.user_name).map(l=>[l.user_name,l.user_name])).keys()];
+  const shown=logs.filter(l=>(!fUser||l.user_name===fUser)&&(fKind==='all'||l.kind===fKind));
+  const paged=shown.slice((page-1)*DEFAULT_PS,page*DEFAULT_PS);
   const colors=['var(--accent)','var(--green)','var(--orange)','var(--purple)','var(--red)','var(--blue)'];
   return <div className="page">
-    <div className="page-header"><div><div className="page-title">سجل النشاطات 📝</div><div className="page-sub">{logs.length} إجراء</div></div></div>
+    <div className="page-header"><div><div className="page-title">سجل النشاطات 📝</div><div className="page-sub">{shown.length} نشاط</div></div></div>
+    <div style={{display:'flex',gap:8,flexWrap:'wrap',marginBottom:12}}>
+      <select className="input" style={{width:'auto'}} value={days} onChange={e=>setDays(+e.target.value)}><option value={1}>آخر 24 ساعة</option><option value={3}>آخر 3 أيام</option><option value={7}>آخر أسبوع</option><option value={30}>آخر 30 يوم</option></select>
+      <select className="input" style={{width:'auto'}} value={fUser} onChange={e=>setFUser(e.target.value)}><option value="">كل الموظفين</option>{names.map(n=><option key={n} value={n}>{n}</option>)}</select>
+      <select className="input" style={{width:'auto'}} value={fKind} onChange={e=>setFKind(e.target.value)}>{Object.entries(ACT_KINDS).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select>
+    </div>
     <div className="table-wrap" style={{padding:20}}>
       {err&&<div style={{color:'var(--red)',fontSize:12,marginBottom:10}}>⚠️ خطأ في تحميل السجل: {err}</div>}
-      {!loading&&!err&&logs.length===0&&<div style={{textAlign:'center',color:'var(--text3)',padding:30,fontSize:12}}>لا توجد نشاطات بعد</div>}
+      {!loading&&!err&&shown.length===0&&<div style={{textAlign:'center',color:'var(--text3)',padding:30,fontSize:12}}>لا توجد نشاطات</div>}
       {loading?<Loading/>:paged.map((log,i)=><div key={log.id} className="log-item">
         <div className="log-dot" style={{background:colors[i%colors.length]}}/>
-        <div style={{flex:1}}><div style={{fontSize:12,color:'var(--text)',fontWeight:500}}>{log.action}</div><div style={{fontSize:10,color:'var(--text3)',marginTop:2}}>{log.detail}</div></div>
-        <div style={{textAlign:'left'}}><div style={{fontSize:11,fontWeight:600,color:'var(--text2)'}}>{log.user_name}</div><div style={{fontSize:10,color:'var(--text3)'}}>{fmtDate(log.created_at)}</div></div>
+        <div style={{flex:1}}><div style={{fontSize:12,color:'var(--text)',fontWeight:500}}>{ACT_ICON[log.kind]||'•'} {log.action}</div>{log.detail&&<div style={{fontSize:10,color:'var(--text3)',marginTop:2,overflowWrap:'anywhere'}}>{log.detail}</div>}</div>
+        <div style={{textAlign:'left'}}><div style={{fontSize:11,fontWeight:600,color:'var(--text2)'}}>{log.user_name}</div><div style={{fontSize:10,color:'var(--text3)'}}>{fmtDate(log.at||log.created_at)}</div></div>
       </div>)}
     </div>
-    <Pager total={logs.length} page={page} setPage={setPage}/>
+    <Pager total={shown.length} page={page} setPage={setPage}/>
   </div>;
 };
 
