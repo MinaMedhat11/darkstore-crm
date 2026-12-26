@@ -2224,6 +2224,7 @@ const ImportModal = ({user,affs,onClose,asCheck}) => {
     if(rangeErr){toast(rangeErr,'error');return;}
     setImporting(true);
     let conv=0;
+    const notifyIds=[];   // أوردرات اتوزعت في الاستيراد: إشعار مجمع لكل موظفة
     if(asCheck){   // أوردرات موجودة في السيستم: تتحوّل لتشييك (+ توزيع لو اتحدد موظف)
       const groups={};
       rows.forEach((r,i)=>{if(!r.existing)return; const cc=assignIdx(i)||''; (groups[cc]=groups[cc]||[]).push(r.order_ref);});
@@ -2232,7 +2233,7 @@ const ImportModal = ({user,affs,onClose,asCheck}) => {
           const patch={status:'check',is_check:true,updated_at:now(),status_updated_at:now()}; if(cc) patch.assigned_to=cc;
           const {data,error}=await sb.from('orders').update(patch).in('order_ref',refs.slice(k,k+150)).select('id');
           if(error){toast('خطأ في تحويل الأوردرات الموجودة: '+error.message,'error');setImporting(false);return;}
-          conv+=(data||[]).length;
+          conv+=(data||[]).length; if(cc) notifyIds.push(...(data||[]).map(o=>o.id));
         }
       }
     }
@@ -2246,9 +2247,10 @@ const ImportModal = ({user,affs,onClose,asCheck}) => {
       if(fresh.length){
         const {error}=await sb.from('orders').insert(fresh);
         if(error){toast(`خطأ بعد استيراد ${done} أوردر: `+error.message,'error');setImporting(false);return;}
-        done+=fresh.length;
+        done+=fresh.length; notifyIds.push(...fresh.filter(r=>r.assigned_to).map(r=>r.id));
       }
     }
+    if(notifyIds.length) await sb.rpc('app_notify_import',{p_ids:notifyIds});
     const ccName = ccUsers.find(u=>u.id===defCC)?.name||'';
     const detail = `تم استيراد ${done} أوردر من ${fname}${skipped?` (تخطي ${skipped} موجودين مسبقاً)`:''}${defAff?' | أفيلييت: '+affs.find(a=>a.id===defAff)?.name:''}${distMode==='ranges'?' | توزيع: '+rangeList.filter(r=>r.cc).map(r=>`${r.from}–${r.to} → ${ccName_(r.cc)}`).join('، '):(defCC?' | مسند لـ: '+ccName:'')}`;
     await sb.from('audit_logs').insert({id:uid(),user_id:user.id,user_name:user.name,action:asCheck?'استيراد تشييكات':'استيراد أوردرات',entity:'orders',detail:(asCheck?`تشييك: ${conv} أوردر موجود اتحوّل + `:'')+detail,created_at:now()});
