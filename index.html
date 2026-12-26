@@ -277,7 +277,7 @@ const { useState, useEffect, useRef, useCallback, useMemo } = React;
 /* ═══════════════════════════════════
    SUPABASE
 ═══════════════════════════════════ */
-const APP_VERSION = '2026.12.19-activity';
+const APP_VERSION = '2026.12.26-swap';
 const SB_URL = 'https://iaazxlitrnvijamyvwvy.supabase.co';
 const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlhYXp4bGl0cm52aWphbXl2d3Z5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg0NDQwNDIsImV4cCI6MjA5NDAyMDA0Mn0.FY7NTmfPsMkBY2KXOV56eBq9HWpoOpIfXtw-YAPrxo4';
 let SESSION_TOKEN = localStorage.getItem('crm_t')||'';
@@ -1623,7 +1623,7 @@ const OrdersPage = ({user,checkMode}) => {
   const [page,setPage] = useState(1);
   const [sel,setSel] = useState([]);
   const [showAdvanced,setShowAdvanced] = useState(false);
-  const [modals,setModals] = useState({import:false,add:false,detail:null,edit:null,assign:null,bulkAssign:false,toCheck:false});
+  const [modals,setModals] = useState({import:false,add:false,detail:null,edit:null,assign:null,bulkAssign:false,toCheck:false,swap:false});
   const [printList,setPrint] = useState(null);
   const setM = (k,v) => setModals(m=>({...m,[k]:v}));
 
@@ -1715,6 +1715,7 @@ const OrdersPage = ({user,checkMode}) => {
         {!checkMode&&user.role==='admin'&&<>
           <button className="btn btn-ghost" onClick={()=>exportConfirmedOrders(orders.filter(o=>o.status==='confirmed'),affs,dupMap)}>📥 تصدير مؤكدة</button>
           <button className="btn btn-ghost" disabled={sel.length===0} title={sel.length===0?'حدد أوردرات الأول':''} onClick={()=>exportConfirmedOrders(orders.filter(o=>sel.includes(o.id)),affs,dupMap,'selected_orders')}>📤 تصدير المحدد ({sel.length})</button>
+          <button className="btn btn-ghost" onClick={()=>setM('swap',true)}>🔄 تبديل "لم يرد"</button>
           <button className="btn btn-ghost" onClick={()=>setM('add',true)}>➕ إضافة</button>
           <button className="btn btn-primary" onClick={()=>setM('import',true)}>📤 استيراد Excel</button>
         </>}
@@ -1936,6 +1937,7 @@ const OrdersPage = ({user,checkMode}) => {
     {modals.assign&&<AssignModal order={modals.assign} ccUsers={ccUsers} user={user} onClose={()=>{setM('assign',null);load();}}/>}
     {statusNode}
     {modals.bulkStatus&&<BulkStatusModal orders={orders.filter(o=>sel.includes(o.id))} allowed={user.role==='admin'?Object.keys(SL):user.role==='call_center'?ccAllow:shipAllow} user={user} onClose={done=>{setM('bulkStatus',false);if(done)setSel([]);load();}}/>}
+    {modals.swap&&<SwapModal ccUsers={ccUsers} user={user} onClose={done=>{setM('swap',false);if(done)load();}}/>}
     {modals.bulkAssign&&<BulkAssignModal orderIds={sel} ccUsers={ccUsers} user={user} onClose={()=>{setM('bulkAssign',false);setSel([]);load();}}/>}
   </div>;
 };
@@ -2441,6 +2443,48 @@ const AssignModal = ({order,ccUsers,user,onClose}) => {
     <div className="form-group"><label className="form-label">اختر موظف الكول سنتر</label>
       <select className="input select" value={sel} onChange={e=>setSel(e.target.value)}><option value="">اختر...</option>{ccUsers.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select>
     </div>
+  </Modal>;
+};
+
+/* تبديل يدوي لأوردرات "لم يرد" بين اتنين كول سنتر (أدمن بس) */
+const SwapModal = ({ccUsers,user,onClose}) => {
+  const [day,setDay] = useState(localISODate(new Date()));
+  const [a,setA] = useState('');
+  const [b,setB] = useState('');
+  const [count,setCount] = useState(null);
+  const [saving,setSaving] = useState(false);
+  const ready = day&&a&&b&&a!==b;
+  const nameOf = id => ccUsers.find(u=>u.id===id)?.name||'';
+  const call = dry => sb.rpc('app_swap_no_answer',{p_day:day,p_a:a,p_b:b,p_dry:dry});
+  useEffect(()=>{
+    let alive=true; setCount(null);
+    if(ready) call(true).then(({data,error})=>{if(alive)setCount(error?false:data);});
+    return()=>{alive=false;};
+  },[day,a,b]);
+  const total = count?count.from_a+count.from_b:0;
+  const go = async () => {
+    setSaving(true);
+    const {data,error} = await call(false);
+    if(error){setSaving(false);toast('التحويل فشل، جرّب تاني','error');return;}
+    await sb.from('audit_logs').insert({id:uid(),user_id:user.id,user_name:user.name,action:'تبديل لم يرد',entity:'orders',detail:`أوردرات ${day}: ${data.from_a} من ${nameOf(a)} → ${nameOf(b)}، ${data.from_b} من ${nameOf(b)} → ${nameOf(a)}`,created_at:now()});
+    toast(`تم تحويل ${data.from_a+data.from_b} أوردر`,'success'); onClose(true);
+  };
+  const pick = (label,val,set,other) => <div className="form-group"><label className="form-label">{label}</label>
+    <select className="input select" value={val} onChange={e=>set(e.target.value)}><option value="">اختر...</option>{ccUsers.filter(u=>u.id!==other).map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select>
+  </div>;
+  return <Modal show={true} onClose={()=>onClose(false)} title='🔄 تبديل أوردرات "لم يرد"' size="sm"
+    footer={<><button className="btn btn-ghost" onClick={()=>onClose(false)}>إلغاء</button><button className="btn btn-primary" onClick={go} disabled={saving||!total}>{saving?'⏳...':total?`حوّل ${total} أوردر`:'حوّل'}</button></>}>
+    <div className="form-group"><label className="form-label">يوم الأوردرات</label>
+      <input type="date" className="input" value={day} max={localISODate(new Date())} onChange={e=>setDay(e.target.value)}/>
+    </div>
+    {pick('الكول سنتر الأولى',a,setA,b)}
+    {pick('الكول سنتر التانية',b,setB,a)}
+    {ready&&<div style={{background:'var(--blue-bg)',borderRadius:8,padding:12,fontSize:12,color:'var(--blue)',lineHeight:1.9}}>
+      {count===null?'⏳ بعدّ الأوردرات...':count===false?'مقدرتش أعدّ الأوردرات، جرّب تاني':total===0?'مفيش أوردرات "لم يرد" في اليوم ده':<>
+        <div>{nameOf(a)} ← {nameOf(b)}: <b>{count.from_b}</b> أوردر</div>
+        <div>{nameOf(b)} ← {nameOf(a)}: <b>{count.from_a}</b> أوردر</div>
+      </>}
+    </div>}
   </Modal>;
 };
 
